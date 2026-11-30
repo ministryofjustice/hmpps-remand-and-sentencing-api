@@ -110,6 +110,10 @@ class HmctsWordingParserTest {
         "Goods with a price of £19.99",
         BigDecimal("19.99"),
       ),
+      Arguments.of(
+        "Goods with a price of £19.9",
+        BigDecimal("19.90"),
+      ),
     )
 
     @JvmStatic

@@ -17,7 +17,7 @@ class HmctsWordingParser(
   companion object {
     val SUSPENDED_SENTENCE_OFFENCE_CODE_REGEX = Regex("""Original code\s*:\s*([A-Z]{2}\d+)""")
     private const val MONEY =
-      """(?:GBP\s*|£\s*|Â£\s*)?(\d+(?:,\d{3})*(?:\.\d{2})?)"""
+      """(?:GBP\s*|£\s*|Â£\s*)?(\d+(?:,\d{3})*(?:\.\d{1,2})?)(?!\d|[.,]\d)"""
 
     private val MONEY_REGEX = Regex(
       """
