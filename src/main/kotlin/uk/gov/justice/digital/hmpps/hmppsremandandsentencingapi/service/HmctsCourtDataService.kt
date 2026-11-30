@@ -212,7 +212,7 @@ class HmctsCourtDataService(
       null
     }
     val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, outcome)
-    val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_RESULT_CODES.contains(resultsWithMostImportantMapping?.first()?.code)) {
+    val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_OUTCOME_UUID == outcome?.outcomeUuid) {
       HmctsWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
     } else {
       charge.code
@@ -353,7 +353,7 @@ class HmctsCourtDataService(
   }
 
   private fun classificationFromHmctsResultCode(hmctsResultCode: String): SentenceTypeClassification? = when (hmctsResultCode) {
-    "IMP", "YOI", "SSI", "SSIV", "SSID", "SSIDV" -> SentenceTypeClassification.STANDARD
+    "IMP", "YOI", "SSI", "SSIV", "SSID", "SSIVD" -> SentenceTypeClassification.STANDARD
     "DTO" -> SentenceTypeClassification.DTO
     "EXTDVSU", "EXTDVS", "EXTIVS", "STSDY", "STSI" -> SentenceTypeClassification.EXTENDED
     "SPECCC", "SPECC", "SPECCD" -> SentenceTypeClassification.SOPC
@@ -382,7 +382,6 @@ class HmctsCourtDataService(
 
   companion object {
     private const val FINDING_OF_DOMESTIC_ABUSE_RESULT_CODE = "FODA"
-    private val SUSPENDED_SENTENCE_RESULT_CODES = listOf("SSI", "SSIV", "SSID", "SSIDV")
     private val EDS_RESULT_CODES = listOf("EXTDVSU", "EXTDVS", "EXTIVS")
     private val EDS_SENTENCE_TYPES = listOf(
       UUID.fromString("0da58738-2db6-4fba-8f65-438284019756"),
@@ -394,6 +393,7 @@ class HmctsCourtDataService(
       UUID.fromString("b14be497-e9fe-4b67-913b-91b6c27a57c4"),
       UUID.fromString("0e822fe7-80dd-4c5d-b477-33b7109058c9"),
     )
+    private val SUSPENDED_SENTENCE_OUTCOME_UUID = UUID.fromString("8a5c4f7d-8e9c-4c1b-9f8e-2f4a3a6d0b21")
     val ORA_DATE = LocalDate.of(2015, 2, 1)
     private val log = LoggerFactory.getLogger(this::class.java)
     val OUTCOME_TYPE_IMPORTANCE_ORDER = listOf(

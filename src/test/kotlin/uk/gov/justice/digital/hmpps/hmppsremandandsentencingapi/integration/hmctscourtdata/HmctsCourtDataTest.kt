@@ -1452,9 +1452,9 @@ class HmctsCourtDataTest : IntegrationTestBase() {
         CONVICTION_2020_ACT_DATE.minusYears(17),
       ),
       Arguments.of(
-        "SSIDV Result Code - YOI Activated with Lesser Term",
+        "SSIVD Result Code - YOI Activated with Lesser Term",
         HMCTS_SENTENCED_CHARGE.copy(
-          results = listOf(HMCTS_SENTENCED_RESULT.copy(code = "SSIDV")),
+          results = listOf(HMCTS_SENTENCED_RESULT.copy(code = "SSIVD")),
           startDate = LocalDate.of(2021, 8, 15),
           endDate = null,
           convictionDate = CONVICTION_2020_ACT_DATE,
