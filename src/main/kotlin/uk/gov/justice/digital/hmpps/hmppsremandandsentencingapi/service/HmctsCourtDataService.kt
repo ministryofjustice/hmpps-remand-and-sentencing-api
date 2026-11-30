@@ -217,6 +217,11 @@ class HmctsCourtDataService(
     } else {
       charge.code
     }
+    val value = if (Constants.monetaryValueOffences.contains(offenceCode)) {
+      HmctsWordingParser(charge.wording).parseMonetaryValue()
+    } else {
+      null
+    }
     return Charge(
       chargeUuid = UUID.randomUUID(),
       offenceCode = offenceCode,
@@ -230,6 +235,7 @@ class HmctsCourtDataService(
       createdAt = ZonedDateTime.now(),
       findingOfDomesticAbuse = if (sentence == null) null else findingOfDomesticAbuse,
       hmctsChargeId = charge.chargeId,
+      value = value,
     )
   }
 

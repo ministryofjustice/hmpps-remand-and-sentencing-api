@@ -525,7 +525,8 @@ class HmctsCourtDataTest : IntegrationTestBase() {
             Charge(
               chargeUuid = response.charges.first().chargeUuid,
               hmctsChargeId = hmctsCourtHearing.charges.first().chargeId,
-              offenceCode = "TH68001",
+              offenceCode = "TH68010",
+              value = "500.44".toBigDecimal(),
               offenceStartDate = LocalDate.of(2026, 6, 15),
               offenceEndDate = LocalDate.of(2026, 7, 15),
               outcome = ChargeOutcome(
@@ -654,7 +655,8 @@ class HmctsCourtDataTest : IntegrationTestBase() {
         Charge(
           chargeUuid = response.charges.first().chargeUuid,
           hmctsChargeId = hmctsCourtHearing.charges.first().chargeId,
-          offenceCode = "TH68001",
+          offenceCode = "TH68010",
+          value = "500.44".toBigDecimal(),
           offenceStartDate = LocalDate.of(2026, 6, 15),
           offenceEndDate = LocalDate.of(2026, 7, 15),
           outcome = ChargeOutcome(
@@ -1096,6 +1098,7 @@ class HmctsCourtDataTest : IntegrationTestBase() {
           chargeUuid = response.charges.first().chargeUuid,
           hmctsChargeId = hmctsCourtHearing.charges.first().chargeId,
           offenceCode = "TH68010",
+          value = "159.91".toBigDecimal(),
           offenceStartDate = LocalDate.of(2026, 6, 15),
           offenceEndDate = LocalDate.of(2026, 7, 15),
           outcome = ChargeOutcome(
@@ -1493,8 +1496,8 @@ class HmctsCourtDataTest : IntegrationTestBase() {
       startDate = LocalDate.of(2026, 6, 15),
       endDate = LocalDate.of(2026, 7, 15),
       title = "Theft from the person of another",
-      wording = "Theft from the person of another",
-      code = "TH68001",
+      wording = "The of shampoo value of £500.44",
+      code = "TH68010",
       convictionDate = LocalDate.of(2026, 10, 1),
       results = listOf(
         HmctsCourtResult(
