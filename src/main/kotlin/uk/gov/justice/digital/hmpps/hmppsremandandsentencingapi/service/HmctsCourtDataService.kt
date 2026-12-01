@@ -201,7 +201,6 @@ class HmctsCourtDataService(
     val resultsWithMostImportantMapping = findMostImportantMappingResults(resultCodes, resultsWithMapping)
     val factors = aggravatingFactors.filter { factor -> charge.results.find { it.code == factor.code } != null }
     val findingOfDomesticAbuse = charge.results.any { it.code == FINDING_OF_DOMESTIC_ABUSE_RESULT_CODE }
-
     val sentenceResultCode = if (resultsWithMostImportantMapping?.size == 1) {
       val resultCode = resultsWithMostImportantMapping.first().code
       if (resultCode == "RI" && anyConviction) {
@@ -212,9 +211,7 @@ class HmctsCourtDataService(
     } else {
       null
     }
-
     val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, sentenceResultCode)
-
     val outcome = sentenceResultCode?.outcome
     val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_OUTCOME_UUID == outcome?.outcomeUuid) {
       HmctsWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
