@@ -53,6 +53,8 @@ class AddMissedHearingTests : IntegrationTestBase() {
       nextCourtAppearance = null,
       periodLengths = null,
     )
+
+    // Act
     putCourtAppearance(missedHearing.appearanceUuid, missedHearing).expectStatus().isOk
 
     val futureAppearances = courtAppearanceRepository.findAll()
