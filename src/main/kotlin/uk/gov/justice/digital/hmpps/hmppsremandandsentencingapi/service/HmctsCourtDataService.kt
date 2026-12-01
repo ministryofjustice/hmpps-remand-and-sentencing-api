@@ -31,6 +31,10 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.Referen
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceTypeClassification
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.externalapi.PrisonSearchService
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsMonetaryValueWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsOffenceDateWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsSuspendedSentenceOffenceCodeWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.OffenceDates
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.Constants
 import java.time.LocalDate
 import java.time.LocalTime
@@ -214,20 +218,26 @@ class HmctsCourtDataService(
     val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, sentenceResultCode)
     val outcome = sentenceResultCode?.outcome
     val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_OUTCOME_UUID == outcome?.outcomeUuid) {
-      HmctsWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
+      HmctsSuspendedSentenceOffenceCodeWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
     } else {
       charge.code
     }
     val value = if (Constants.monetaryValueOffences.contains(offenceCode)) {
-      HmctsWordingParser(charge.wording).parseMonetaryValue()
+      HmctsMonetaryValueWordingParser(charge.wording).parseMonetaryValue()
     } else {
       null
+    }
+    var offenceDates = HmctsOffenceDateWordingParser(charge.wording).parseOffenceDates()
+    offenceDates = if (offenceDates != null && (offenceDates.startDate != charge.startDate || offenceDates.endDate != charge.endDate)) {
+      null
+    } else {
+      OffenceDates(charge.startDate, charge.endDate)
     }
     return Charge(
       chargeUuid = UUID.randomUUID(),
       offenceCode = offenceCode,
-      offenceStartDate = charge.startDate,
-      offenceEndDate = charge.endDate,
+      offenceStartDate = offenceDates?.startDate,
+      offenceEndDate = offenceDates?.endDate,
       outcome = outcome,
       aggravatingFactors = factors,
       sentence = sentence,
