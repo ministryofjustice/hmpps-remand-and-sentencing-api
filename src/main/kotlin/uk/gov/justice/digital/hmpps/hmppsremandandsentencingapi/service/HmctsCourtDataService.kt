@@ -358,14 +358,7 @@ class HmctsCourtDataService(
     "NON_SENTENCING"
   }
 
-  private fun classificationFromHmctsResultCode(hmctsResultCode: String): SentenceTypeClassification? = when (hmctsResultCode) {
-    "IMP", "YOI", "SSI", "SSIV", "SSID", "SSIVD" -> SentenceTypeClassification.STANDARD
-    "DTO" -> SentenceTypeClassification.DTO
-    "EXTDVSU", "EXTDVS", "EXTIVS", "STSDY", "STSI" -> SentenceTypeClassification.EXTENDED
-    "SPECCC", "SPECC", "SPECCD" -> SentenceTypeClassification.SOPC
-    "MLI" -> SentenceTypeClassification.INDETERMINATE
-    else -> null
-  }
+  private fun classificationFromHmctsResultCode(hmctsResultCode: String): SentenceTypeClassification? = hmctsResultCodeService.findByResultCode(hmctsResultCode)?.sentenceTypeClassification
 
   private fun periodLengthFromResult(result: HmctsCourtResult, key: HmctsResultKeys, periodLengthType: PeriodLengthType): PeriodLength? {
     val periodValue = result.findValue(key)

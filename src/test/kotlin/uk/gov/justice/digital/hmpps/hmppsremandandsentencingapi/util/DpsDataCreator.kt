@@ -282,7 +282,7 @@ class DpsDataCreator {
       resultCode: String = "XYZ",
       outcomeUuid: UUID = UUID.fromString("75af661d-df31-4f1f-b8d6-f0c490a0b87d"), // Default to immigration outcome, which won't have a hmcts result code.
       status: ReferenceEntityStatus = ReferenceEntityStatus.ACTIVE,
-      sentenceTypeClassification: SentenceTypeClassification = SentenceTypeClassification.STANDARD,
+      sentenceTypeClassification: SentenceTypeClassification? = SentenceTypeClassification.STANDARD,
     ): CreateHmctsResultCode = CreateHmctsResultCode(
       resultUuid,
       resultName,
