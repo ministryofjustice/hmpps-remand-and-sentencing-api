@@ -1,12 +1,11 @@
-package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service
+package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser
 
 import java.math.BigDecimal
 
-class HmctsWordingParser(
+class HmctsMonetaryValueWordingParser(
   val wording: String,
 ) {
 
-  fun parseSuspendedSentenceOffenceCode(): String? = SUSPENDED_SENTENCE_OFFENCE_CODE_REGEX.find(wording)?.groupValues?.get(1)
   fun parseMonetaryValue(): BigDecimal? = MONEY_REGEX.find(wording)
     ?.groupValues
     ?.drop(1)
@@ -15,7 +14,6 @@ class HmctsWordingParser(
     ?.toBigDecimalOrNull()
 
   companion object {
-    val SUSPENDED_SENTENCE_OFFENCE_CODE_REGEX = Regex("""Original code\s*:\s*([A-Z]{2}\d+)""")
     private const val MONEY =
       """(?:GBP\s*|£\s*|Â£\s*)?(\d+(?:,\d{3})*(?:\.\d{1,2})?)(?!\d|[.,]\d)"""
 

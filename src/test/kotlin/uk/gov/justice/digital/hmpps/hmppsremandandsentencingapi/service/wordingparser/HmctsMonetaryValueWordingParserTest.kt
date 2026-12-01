@@ -1,32 +1,13 @@
-package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service
+package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser
 
-import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import java.math.BigDecimal
 import java.util.stream.Stream
 
-class HmctsWordingParserTest {
-
-  @ParameterizedTest
-  @MethodSource("offenceCodeCases")
-  fun `should extract offence code from wording`(
-    wording: String,
-    expectedOffenceCode: String,
-  ) {
-    assertThat(
-      HmctsWordingParser(wording).parseSuspendedSentenceOffenceCode(),
-    ).isEqualTo(expectedOffenceCode)
-  }
-
-  @ParameterizedTest
-  @MethodSource("invalidCases")
-  fun `should return null when offence code cannot be found`(wording: String) {
-    assertThat(
-      HmctsWordingParser(wording).parseSuspendedSentenceOffenceCode(),
-    ).isNull()
-  }
+class HmctsMonetaryValueWordingParserTest {
 
   @ParameterizedTest
   @MethodSource("monetaryValueCases")
@@ -34,44 +15,20 @@ class HmctsWordingParserTest {
     wording: String,
     expectedValue: BigDecimal,
   ) {
-    assertThat(
-      HmctsWordingParser(wording).parseMonetaryValue(),
+    Assertions.assertThat(
+      HmctsMonetaryValueWordingParser(wording).parseMonetaryValue(),
     ).isEqualByComparingTo(expectedValue)
   }
 
   @ParameterizedTest
   @MethodSource("invalidMonetaryValueCases")
   fun `should return null when monetary value cannot be found`(wording: String) {
-    assertThat(
-      HmctsWordingParser(wording).parseMonetaryValue(),
+    Assertions.assertThat(
+      HmctsMonetaryValueWordingParser(wording).parseMonetaryValue(),
     ).isNull()
   }
 
   companion object {
-    @JvmStatic
-    fun offenceCodeCases(): Stream<Arguments> = Stream.of(
-      Arguments.of(
-        "Activation of a suspended sentence order. Original CaseURN: 46XY1096323, Original code : MD71530, Original details: On 02/02/2023",
-        "MD71530",
-      ),
-      Arguments.of(
-        "Activation of a suspended sentence order. Original CaseURN: 47CC0742326, Original code : TH68010,",
-        "TH68010",
-      ),
-      Arguments.of(
-        "Activation of a suspended sentence order. Original code : OF61102,",
-        "OF61102",
-      ),
-    )
-
-    @JvmStatic
-    fun invalidCases(): Stream<String> = Stream.of(
-      "",
-      "Activation of a suspended sentence order.",
-      "Original code : INVALID",
-      "Original Code : MD71530",
-    )
-
     @JvmStatic
     fun monetaryValueCases(): Stream<Arguments> = Stream.of(
       Arguments.of(
