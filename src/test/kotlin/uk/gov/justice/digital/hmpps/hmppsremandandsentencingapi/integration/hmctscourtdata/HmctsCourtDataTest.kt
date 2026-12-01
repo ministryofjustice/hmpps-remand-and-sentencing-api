@@ -8,7 +8,6 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-import org.mockito.kotlin.description
 import org.springframework.http.MediaType
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.DocumentManagementApiDocument
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourHearingDocument
@@ -278,7 +277,7 @@ class HmctsCourtDataTest : IntegrationTestBase() {
             startDate = LocalDate.of(2026, 6, 15),
             endDate = null,
             title = "Theft from the person of another",
-            wording = "Theft from the person of another",
+            wording = "On 15/6/2026 commited Theft from the person of another, shampoo value of £500.44",
             code = "TH68001",
             convictionDate = null,
             results = listOf(
@@ -392,11 +391,44 @@ class HmctsCourtDataTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `Test get remand appearance with discrepancy with offence dates and wording`() {
+      val hmctsCourtHearing = HMCTS_REMAND_HEARING.copy(
+        charges = listOf(
+          HMCTS_REMANDED_CHARGE.copy(
+            startDate = LocalDate.of(2026, 6, 15),
+            endDate = LocalDate.of(2026, 7, 15),
+            wording = "Between 15/6/2026 and 17/7/2026 commited Theft from the person of another",
+          ),
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.charges.first().offenceStartDate).isNull()
+      Assertions.assertThat(response.charges.first().offenceEndDate).isNull()
+    }
+
+    @Test
     fun `Test remand in custody with a conviction date results in null outcome`() {
       val hmctsCourtHearing = HMCTS_REMAND_HEARING.copy(
         charges = listOf(
-          HMCTS_REMANDED_CHARGE.copy(convictionDate = HMCTS_REMAND_HEARING.hearingDate),
-          HMCTS_REMANDED_CHARGE.copy(),
+          HMCTS_REMANDED_CHARGE.copy(
+            convictionDate = LocalDate.of(2026, 6, 15),
+          ),
         ),
       )
       CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
@@ -1496,7 +1528,7 @@ class HmctsCourtDataTest : IntegrationTestBase() {
       startDate = LocalDate.of(2026, 6, 15),
       endDate = LocalDate.of(2026, 7, 15),
       title = "Theft from the person of another",
-      wording = "The of shampoo value of £500.44",
+      wording = "Between 15/6/2026 and 15/7/2026 commited Theft from the person of another, shampoo value of £500.44",
       code = "TH68010",
       convictionDate = LocalDate.of(2026, 10, 1),
       results = listOf(
@@ -1545,7 +1577,7 @@ class HmctsCourtDataTest : IntegrationTestBase() {
       startDate = LocalDate.of(2026, 6, 15),
       endDate = LocalDate.of(2026, 7, 15),
       title = "Theft from the person of another",
-      wording = "Theft from the person of another",
+      wording = "Between 15/6/2026 and 15/7/2026 commited Theft from the person of another",
       code = "TH68001",
       convictionDate = null,
       results = listOf(HMCTS_REMANDED_RESULT),
