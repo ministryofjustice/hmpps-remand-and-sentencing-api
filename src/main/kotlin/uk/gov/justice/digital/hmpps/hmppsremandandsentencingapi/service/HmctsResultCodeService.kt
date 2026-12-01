@@ -77,6 +77,4 @@ class HmctsResultCodeService(private val hmctsResultCodeRepository: HmctsResultC
   fun findByUuid(outcomeUuid: UUID): HmctsResultCode? = hmctsResultCodeRepository.findByResultUuid(outcomeUuid)?.let { HmctsResultCode.from(it) }
 
   fun findByUuids(outcomeUuids: List<UUID>): List<HmctsResultCode> = hmctsResultCodeRepository.findByResultUuidIn(outcomeUuids).map { HmctsResultCode.from(it) }
-
-  fun findByResultCode(resultCode: String): HmctsResultCode? = hmctsResultCodeRepository.findByResultCode(resultCode)?.let { HmctsResultCode.from(it) }
 }

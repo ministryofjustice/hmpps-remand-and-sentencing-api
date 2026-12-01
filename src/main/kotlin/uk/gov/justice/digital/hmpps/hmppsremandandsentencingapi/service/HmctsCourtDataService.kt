@@ -201,17 +201,21 @@ class HmctsCourtDataService(
     val resultsWithMostImportantMapping = findMostImportantMappingResults(resultCodes, resultsWithMapping)
     val factors = aggravatingFactors.filter { factor -> charge.results.find { it.code == factor.code } != null }
     val findingOfDomesticAbuse = charge.results.any { it.code == FINDING_OF_DOMESTIC_ABUSE_RESULT_CODE }
-    val outcome = if (resultsWithMostImportantMapping?.size == 1) {
+
+    val sentenceResultCode = if (resultsWithMostImportantMapping?.size == 1) {
       val resultCode = resultsWithMostImportantMapping.first().code
       if (resultCode == "RI" && anyConviction) {
         null
       } else {
-        resultCodes.find { it.resultCode == resultCode }?.outcome
+        resultCodes.find { it.resultCode == resultCode }
       }
     } else {
       null
     }
-    val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, outcome)
+
+    val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, sentenceResultCode)
+
+    val outcome = sentenceResultCode?.outcome
     val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_OUTCOME_UUID == outcome?.outcomeUuid) {
       HmctsWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
     } else {
@@ -253,8 +257,10 @@ class HmctsCourtDataService(
     charge: HmctsCourtCharge,
     prisoner: PrisonSearchDetails,
     resultsWithMapping: List<HmctsCourtResult>?,
-    outcome: ChargeOutcome?,
+    hmctsResultCode: HmctsResultCode?,
   ): Sentence? {
+    val outcome: ChargeOutcome? = hmctsResultCode?.outcome
+
     if (resultsWithMapping?.size != 1 || outcome == null || outcome.outcomeType != "SENTENCING") {
       return null
     }
@@ -272,7 +278,7 @@ class HmctsCourtDataService(
     val sentenceTypes = if (charge.convictionDate == null) {
       emptyList()
     } else {
-      expectedClassification = classificationFromHmctsResultCode(result.code)
+      expectedClassification = hmctsResultCode.sentenceTypeClassification
       val convictionDate = charge.convictionDate
       val age = Period.between(prisoner.dateOfBirth, convictionDate).years
       val offenceDate = charge.endDate ?: charge.startDate
@@ -357,8 +363,6 @@ class HmctsCourtDataService(
   } else {
     "NON_SENTENCING"
   }
-
-  private fun classificationFromHmctsResultCode(hmctsResultCode: String): SentenceTypeClassification? = hmctsResultCodeService.findByResultCode(hmctsResultCode)?.sentenceTypeClassification
 
   private fun periodLengthFromResult(result: HmctsCourtResult, key: HmctsResultKeys, periodLengthType: PeriodLengthType): PeriodLength? {
     val periodValue = result.findValue(key)
