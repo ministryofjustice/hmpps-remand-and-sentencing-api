@@ -1,15 +1,19 @@
 package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.hmctsresultcode
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.http.MediaType
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.IntegrationTestBase
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceTypeClassification
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.DpsDataCreator
 
 class CreateHmctsResultCodeTests : IntegrationTestBase() {
 
-  @Test
-  fun `create hmcts result code`() {
-    val createHmctsResultCode = DpsDataCreator.createHmctsResultCode()
+  @ParameterizedTest
+  @CsvSource(",", "STANDARD")
+  fun `create hmcts result code`(classification: String?) {
+    val createHmctsResultCode = DpsDataCreator.createHmctsResultCode(sentenceTypeClassification = classification?.let { SentenceTypeClassification.valueOf(it) })
     webTestClient.post()
       .uri("/hmcts-result-code")
       .bodyValue(createHmctsResultCode)
@@ -24,6 +28,8 @@ class CreateHmctsResultCodeTests : IntegrationTestBase() {
       .isEqualTo(createHmctsResultCode.resultName)
       .jsonPath("$.resultCode")
       .isEqualTo(createHmctsResultCode.resultCode)
+      .jsonPath("$.sentenceTypeClassification")
+      .isEqualTo(createHmctsResultCode.sentenceTypeClassification)
   }
 
   @Test

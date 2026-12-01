@@ -282,6 +282,7 @@
     "resultCode": "String",
     "resultName": "String",
     "resultUuid": "UUID",
+    "sentenceTypeClassification": "SentenceTypeClassification",
     "status": "ReferenceEntityStatus"
   },
   "ImmigrationDetentionEntity": {
