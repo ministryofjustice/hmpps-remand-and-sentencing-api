@@ -1,0 +1,32 @@
+{{- if .Values.ingressAlertsEnabled -}}
+  {{- $targetNamespace := .Release.Namespace }}
+  {{- $targetApplication := required "A value for targetApplication must be set" .Values.generic-prometheus-alerts.targetApplication }}
+  {{- $defaultTargetIngress := print .Values.generic-prometheus-alerts.targetApplication "(-v1-2)" } }
+  {{- $targetIngress := default $defaultTargetIngress .Values.generic-prometheus-alerts.ingressTargetOverride }}
+  {{- $targetApplicationBusinessHours := printf "and ON() %s:business_hours" .Values.generic-prometheus-alerts.targetApplication | replace "-" "_" }}
+  {{- $businessOrAllHoursExpression := ternary $targetApplicationBusinessHours "" .Values.generic-prometheus-alerts.businessHoursOnly }}
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $targetApplication }}-custom-ingress
+  labels:
+    {{- include "generic-prometheus-alerts.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: {{ $targetApplication }}-custom-ingress
+      rules:
+        - alert: NonLegacy5xxErrorResponses
+          annotations:
+            summary: Ingress serving 5xx responses on non-legacy endpoints.
+            message: Ingress {{`{{`}} $labels.exported_namespace {{`}}`}}/{{`{{`}} $labels.ingress {{`}}`}} is serving 5xx responses on non-legacy.
+            runbook_url: {{ .Values.generic-prometheus-alerts.runbookUrl }}ingress-5xx-error-responses
+            dashboard_url: {{ $.Values.generic-prometheus-alerts.grafanaUrl }}/d/golden-signals/golden-signals?orgId=1&var-namespace={{ $targetNamespace }}&var-service={{ $targetApplication }}
+          expr: |-
+            avg(rate(nginx_ingress_controller_requests{exported_namespace=~"{{ $targetNamespace }}", ingress=~"{{ $targetIngress }}", path!~"/legacy/.*", status=~"5.*"}[{{ .Values.generic-prometheus-alerts.ingress5xxErrorWindowMinutes }}m]) > 0) by (ingress, exported_namespace)
+            {{ $businessOrAllHoursExpression }}
+          for: 1m
+          labels:
+            {{- include "generic-prometheus-alerts.ruleLabels" $ | nindent 12 }}
+
+{{- end }}
