@@ -2,7 +2,9 @@ package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.config
 
 import jakarta.persistence.EntityNotFoundException
 import jakarta.validation.ValidationException
+import org.hibernate.exception.LockAcquisitionException
 import org.slf4j.LoggerFactory
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatus.BAD_REQUEST
 import org.springframework.http.HttpStatus.CONFLICT
@@ -11,6 +13,7 @@ import org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR
 import org.springframework.http.HttpStatus.NOT_FOUND
 import org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT
 import org.springframework.http.ResponseEntity
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingServletRequestParameterException
@@ -102,7 +105,7 @@ class HmppsRemandAndSentencingApiExceptionHandler {
 
   @ExceptionHandler(EntityNotFoundException::class)
   fun handleEntityNotFoundException(e: EntityNotFoundException): ResponseEntity<ErrorResponse> {
-    log.error("Entity not found exception:", e)
+    log.warn("Entity not found exception:", e)
     return ResponseEntity
       .status(NOT_FOUND)
       .body(
@@ -187,6 +190,24 @@ class HmppsRemandAndSentencingApiExceptionHandler {
   @ExceptionHandler(java.lang.Exception::class)
   fun handleException(e: java.lang.Exception): ResponseEntity<ErrorResponse> {
     log.error("Unexpected exception", e)
+    return ResponseEntity
+      .status(INTERNAL_SERVER_ERROR)
+      .body(
+        ErrorResponse(
+          status = INTERNAL_SERVER_ERROR,
+          userMessage = "Unexpected error: ${e.message}",
+          developerMessage = e.message,
+        ),
+      )
+  }
+
+  @ExceptionHandler(
+    ObjectOptimisticLockingFailureException::class,
+    CannotAcquireLockException::class,
+    LockAcquisitionException::class,
+  )
+  fun handleLockingExceptions(e: java.lang.Exception): ResponseEntity<ErrorResponse> {
+    log.warn("locking exception", e)
     return ResponseEntity
       .status(INTERNAL_SERVER_ERROR)
       .body(
