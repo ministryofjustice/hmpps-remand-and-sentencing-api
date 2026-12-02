@@ -105,7 +105,7 @@ class HmppsRemandAndSentencingApiExceptionHandler {
 
   @ExceptionHandler(EntityNotFoundException::class)
   fun handleEntityNotFoundException(e: EntityNotFoundException): ResponseEntity<ErrorResponse> {
-    log.warn("Entity not found exception:", e)
+    log.warn("Entity not found exception: {}", e.message)
     return ResponseEntity
       .status(NOT_FOUND)
       .body(
@@ -207,7 +207,7 @@ class HmppsRemandAndSentencingApiExceptionHandler {
     LockAcquisitionException::class,
   )
   fun handleLockingExceptions(e: java.lang.Exception): ResponseEntity<ErrorResponse> {
-    log.warn("locking exception", e)
+    log.warn("locking exception: {}", e.message)
     return ResponseEntity
       .status(INTERNAL_SERVER_ERROR)
       .body(
