@@ -31,6 +31,10 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.Referen
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceTypeClassification
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.externalapi.PrisonSearchService
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsMonetaryValueWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsOffenceDateWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsSuspendedSentenceOffenceCodeWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.OffenceDates
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.Constants
 import java.time.LocalDate
 import java.time.LocalTime
@@ -201,27 +205,39 @@ class HmctsCourtDataService(
     val resultsWithMostImportantMapping = findMostImportantMappingResults(resultCodes, resultsWithMapping)
     val factors = aggravatingFactors.filter { factor -> charge.results.find { it.code == factor.code } != null }
     val findingOfDomesticAbuse = charge.results.any { it.code == FINDING_OF_DOMESTIC_ABUSE_RESULT_CODE }
-    val outcome = if (resultsWithMostImportantMapping?.size == 1) {
+    val sentenceResultCode = if (resultsWithMostImportantMapping?.size == 1) {
       val resultCode = resultsWithMostImportantMapping.first().code
       if (resultCode == "RI" && anyConviction) {
         null
       } else {
-        resultCodes.find { it.resultCode == resultCode }?.outcome
+        resultCodes.find { it.resultCode == resultCode }
       }
     } else {
       null
     }
-    val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, outcome)
-    val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_RESULT_CODES.contains(resultsWithMostImportantMapping?.first()?.code)) {
-      HmctsWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
+    val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, sentenceResultCode)
+    val outcome = sentenceResultCode?.outcome
+    val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_OUTCOME_UUID == outcome?.outcomeUuid) {
+      HmctsSuspendedSentenceOffenceCodeWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
     } else {
       charge.code
+    }
+    val value = if (Constants.monetaryValueOffences.contains(offenceCode)) {
+      HmctsMonetaryValueWordingParser(charge.wording).parseMonetaryValue()
+    } else {
+      null
+    }
+    var offenceDates = HmctsOffenceDateWordingParser(charge.wording).parseOffenceDates()
+    offenceDates = if (offenceDates != null && (offenceDates.startDate != charge.startDate || offenceDates.endDate != charge.endDate)) {
+      null
+    } else {
+      OffenceDates(charge.startDate, charge.endDate)
     }
     return Charge(
       chargeUuid = UUID.randomUUID(),
       offenceCode = offenceCode,
-      offenceStartDate = charge.startDate,
-      offenceEndDate = charge.endDate,
+      offenceStartDate = offenceDates?.startDate,
+      offenceEndDate = offenceDates?.endDate,
       outcome = outcome,
       aggravatingFactors = factors,
       sentence = sentence,
@@ -230,6 +246,7 @@ class HmctsCourtDataService(
       createdAt = ZonedDateTime.now(),
       findingOfDomesticAbuse = if (sentence == null) null else findingOfDomesticAbuse,
       hmctsChargeId = charge.chargeId,
+      value = value,
     )
   }
 
@@ -247,8 +264,10 @@ class HmctsCourtDataService(
     charge: HmctsCourtCharge,
     prisoner: PrisonSearchDetails,
     resultsWithMapping: List<HmctsCourtResult>?,
-    outcome: ChargeOutcome?,
+    hmctsResultCode: HmctsResultCode?,
   ): Sentence? {
+    val outcome: ChargeOutcome? = hmctsResultCode?.outcome
+
     if (resultsWithMapping?.size != 1 || outcome == null || outcome.outcomeType != "SENTENCING") {
       return null
     }
@@ -266,7 +285,7 @@ class HmctsCourtDataService(
     val sentenceTypes = if (charge.convictionDate == null) {
       emptyList()
     } else {
-      expectedClassification = classificationFromHmctsResultCode(result.code)
+      expectedClassification = hmctsResultCode.sentenceTypeClassification
       val convictionDate = charge.convictionDate
       val age = Period.between(prisoner.dateOfBirth, convictionDate).years
       val offenceDate = charge.endDate ?: charge.startDate
@@ -352,15 +371,6 @@ class HmctsCourtDataService(
     "NON_SENTENCING"
   }
 
-  private fun classificationFromHmctsResultCode(hmctsResultCode: String): SentenceTypeClassification? = when (hmctsResultCode) {
-    "IMP", "YOI", "SSI", "SSIV", "SSID", "SSIDV" -> SentenceTypeClassification.STANDARD
-    "DTO" -> SentenceTypeClassification.DTO
-    "EXTDVSU", "EXTDVS", "EXTIVS", "STSDY", "STSI" -> SentenceTypeClassification.EXTENDED
-    "SPECCC", "SPECC", "SPECCD" -> SentenceTypeClassification.SOPC
-    "MLI" -> SentenceTypeClassification.INDETERMINATE
-    else -> null
-  }
-
   private fun periodLengthFromResult(result: HmctsCourtResult, key: HmctsResultKeys, periodLengthType: PeriodLengthType): PeriodLength? {
     val periodValue = result.findValue(key)
     if (periodValue.isNullOrEmpty()) {
@@ -382,7 +392,6 @@ class HmctsCourtDataService(
 
   companion object {
     private const val FINDING_OF_DOMESTIC_ABUSE_RESULT_CODE = "FODA"
-    private val SUSPENDED_SENTENCE_RESULT_CODES = listOf("SSI", "SSIV", "SSID", "SSIDV")
     private val EDS_RESULT_CODES = listOf("EXTDVSU", "EXTDVS", "EXTIVS")
     private val EDS_SENTENCE_TYPES = listOf(
       UUID.fromString("0da58738-2db6-4fba-8f65-438284019756"),
@@ -394,6 +403,7 @@ class HmctsCourtDataService(
       UUID.fromString("b14be497-e9fe-4b67-913b-91b6c27a57c4"),
       UUID.fromString("0e822fe7-80dd-4c5d-b477-33b7109058c9"),
     )
+    private val SUSPENDED_SENTENCE_OUTCOME_UUID = UUID.fromString("8a5c4f7d-8e9c-4c1b-9f8e-2f4a3a6d0b21")
     val ORA_DATE = LocalDate.of(2015, 2, 1)
     private val log = LoggerFactory.getLogger(this::class.java)
     val OUTCOME_TYPE_IMPORTANCE_ORDER = listOf(

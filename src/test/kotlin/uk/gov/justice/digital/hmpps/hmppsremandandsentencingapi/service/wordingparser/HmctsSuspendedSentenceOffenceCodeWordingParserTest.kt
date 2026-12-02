@@ -1,12 +1,12 @@
-package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service
+package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser
 
-import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import java.util.stream.Stream
 
-class HmctsWordingParserTest {
+class HmctsSuspendedSentenceOffenceCodeWordingParserTest {
 
   @ParameterizedTest
   @MethodSource("offenceCodeCases")
@@ -14,16 +14,16 @@ class HmctsWordingParserTest {
     wording: String,
     expectedOffenceCode: String,
   ) {
-    assertThat(
-      HmctsWordingParser(wording).parseSuspendedSentenceOffenceCode(),
+    Assertions.assertThat(
+      HmctsSuspendedSentenceOffenceCodeWordingParser(wording).parseSuspendedSentenceOffenceCode(),
     ).isEqualTo(expectedOffenceCode)
   }
 
   @ParameterizedTest
   @MethodSource("invalidCases")
   fun `should return null when offence code cannot be found`(wording: String) {
-    assertThat(
-      HmctsWordingParser(wording).parseSuspendedSentenceOffenceCode(),
+    Assertions.assertThat(
+      HmctsSuspendedSentenceOffenceCodeWordingParser(wording).parseSuspendedSentenceOffenceCode(),
     ).isNull()
   }
 
