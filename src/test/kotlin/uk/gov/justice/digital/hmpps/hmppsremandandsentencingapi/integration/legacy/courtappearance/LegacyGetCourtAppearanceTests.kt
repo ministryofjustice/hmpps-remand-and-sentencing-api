@@ -3,6 +3,7 @@ package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.leg
 import org.junit.jupiter.api.Test
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.legacy.util.DataCreator
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.CourtAppearanceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.DpsDataCreator
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -99,6 +100,56 @@ class LegacyGetCourtAppearanceTests : IntegrationTestBase() {
       .expectBody()
       .jsonPath("$.charges[?(@.lifetimeUuid == '$chargeUuid')]")
       .exists()
+  }
+
+  @Test
+  fun `date to be fixed is true when outcome is interim, of type non custodial or remand and warrant type non sentencing`() {
+    val noNextCourtAppearance = DpsDataCreator.dpsCreateNonSentencedCourtAppearance(nextCourtAppearance = null)
+    val withNextCourtAppearance = DpsDataCreator.dpsCreateNonSentencedCourtAppearance()
+    val (courtCaseUuid) = createCourtCase(createCourtCase = DpsDataCreator.dpsCreateNonSentencedCourtCase(appearances = listOf(noNextCourtAppearance, withNextCourtAppearance)))
+    val futureAppearance = courtAppearanceRepository.findByCourtCaseCaseUniqueIdentifierAndStatusId(
+      courtCaseUuid,
+      CourtAppearanceEntityStatus.FUTURE,
+    )
+
+    webTestClient
+      .get()
+      .uri("/legacy/court-appearance/${noNextCourtAppearance.appearanceUuid}")
+      .headers {
+        it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING_APPEARANCE_RO"))
+      }
+      .exchange()
+      .expectStatus()
+      .isOk
+      .expectBody()
+      .jsonPath("$.dateToBeFixed")
+      .isEqualTo(true)
+
+    webTestClient
+      .get()
+      .uri("/legacy/court-appearance/${withNextCourtAppearance.appearanceUuid}")
+      .headers {
+        it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING_APPEARANCE_RO"))
+      }
+      .exchange()
+      .expectStatus()
+      .isOk
+      .expectBody()
+      .jsonPath("$.dateToBeFixed")
+      .isEqualTo(false)
+
+    webTestClient
+      .get()
+      .uri("/legacy/court-appearance/${futureAppearance.appearanceUuid}")
+      .headers {
+        it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING_APPEARANCE_RO"))
+      }
+      .exchange()
+      .expectStatus()
+      .isOk
+      .expectBody()
+      .jsonPath("$.dateToBeFixed")
+      .isEqualTo(false)
   }
 
   @Test
