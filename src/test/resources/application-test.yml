@@ -101,5 +101,3 @@ features:
     repeatRemandHearingEnabled: true
     sentencingEnabled: true
     multipleNotificationsEnabled: true
-  appearanceSchedulesEvents:
-    enabled: true
