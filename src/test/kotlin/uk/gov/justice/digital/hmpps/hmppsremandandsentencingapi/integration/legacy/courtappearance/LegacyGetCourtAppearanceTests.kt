@@ -104,8 +104,9 @@ class LegacyGetCourtAppearanceTests : IntegrationTestBase() {
 
   @Test
   fun `date to be fixed is true when outcome is interim, of type non custodial or remand and warrant type non sentencing`() {
-    val (courtCaseUuid, createdCourtCase) = createCourtCase(createCourtCase = DpsDataCreator.dpsCreateNonSentencedCourtCase())
-    val createdCourtAppearance = createdCourtCase.appearances.first()
+    val noNextCourtAppearance = DpsDataCreator.dpsCreateNonSentencedCourtAppearance(nextCourtAppearance = null)
+    val withNextCourtAppearance = DpsDataCreator.dpsCreateNonSentencedCourtAppearance()
+    val (courtCaseUuid) = createCourtCase(createCourtCase = DpsDataCreator.dpsCreateNonSentencedCourtCase(appearances = listOf(noNextCourtAppearance, withNextCourtAppearance)))
     val futureAppearance = courtAppearanceRepository.findByCourtCaseCaseUniqueIdentifierAndStatusId(
       courtCaseUuid,
       CourtAppearanceEntityStatus.FUTURE,
@@ -113,7 +114,7 @@ class LegacyGetCourtAppearanceTests : IntegrationTestBase() {
 
     webTestClient
       .get()
-      .uri("/legacy/court-appearance/${createdCourtAppearance.appearanceUuid}")
+      .uri("/legacy/court-appearance/${noNextCourtAppearance.appearanceUuid}")
       .headers {
         it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING_APPEARANCE_RO"))
       }
@@ -123,6 +124,19 @@ class LegacyGetCourtAppearanceTests : IntegrationTestBase() {
       .expectBody()
       .jsonPath("$.dateToBeFixed")
       .isEqualTo(true)
+
+    webTestClient
+      .get()
+      .uri("/legacy/court-appearance/${withNextCourtAppearance.appearanceUuid}")
+      .headers {
+        it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING_APPEARANCE_RO"))
+      }
+      .exchange()
+      .expectStatus()
+      .isOk
+      .expectBody()
+      .jsonPath("$.dateToBeFixed")
+      .isEqualTo(false)
 
     webTestClient
       .get()
