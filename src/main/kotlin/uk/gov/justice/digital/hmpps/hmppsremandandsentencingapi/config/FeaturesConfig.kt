@@ -6,7 +6,6 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding
 @ConfigurationProperties(prefix = "features")
 data class FeaturesConfig @ConstructorBinding constructor(
   val hmctsWarrantThingToDo: HmctsWarrantThingToDoConfig,
-  val appearanceSchedulesEvents: AppearanceSchedulesEventsConfig,
 )
 
 data class HmctsWarrantThingToDoConfig(
@@ -14,8 +13,4 @@ data class HmctsWarrantThingToDoConfig(
   val repeatRemandHearingEnabled: Boolean,
   val sentencingEnabled: Boolean,
   val multipleNotificationsEnabled: Boolean,
-)
-
-data class AppearanceSchedulesEventsConfig(
-  val enabled: Boolean,
 )
