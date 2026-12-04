@@ -37,6 +37,7 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.controlle
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.controller.dto.RefreshCaseReferences
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.CourtCaseService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.DpsDomainEventService
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.HmctsCourtDataOverrideService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.RecallService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.UploadedDocumentService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.legacy.CourtCaseReferenceService
@@ -52,6 +53,7 @@ class CourtCaseController(
   private val recallService: RecallService,
   private val uploadedDocumentService: UploadedDocumentService,
   private val courtCaseReferenceService: CourtCaseReferenceService,
+  private val hmctsCourtDataOverrideService: HmctsCourtDataOverrideService,
 ) {
 
   @PostMapping("/court-case")
@@ -72,6 +74,7 @@ class CourtCaseController(
     val (courtCase, eventsToEmit, documentUpdates) = courtCaseService.createCourtCase(createCourtCase)
     dpsDomainEventService.emitEvents(eventsToEmit)
     uploadedDocumentService.updateDocumentMetadata(documentUpdates)
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(courtCase.caseUniqueIdentifier, courtCase.prisonerId)
     return CreateCourtCaseResponse.from(courtCase.caseUniqueIdentifier, createCourtCase)
   }
 
@@ -93,6 +96,7 @@ class CourtCaseController(
     val (courtCase, eventsToEmit, documentUpdates) = courtCaseService.putCourtCase(createCourtCase, courtCaseUuid)
     dpsDomainEventService.emitEvents(eventsToEmit)
     uploadedDocumentService.updateDocumentMetadata(documentUpdates)
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(courtCase.caseUniqueIdentifier, courtCase.prisonerId)
     return CreateCourtCaseResponse.from(courtCaseUuid, createCourtCase)
   }
 
