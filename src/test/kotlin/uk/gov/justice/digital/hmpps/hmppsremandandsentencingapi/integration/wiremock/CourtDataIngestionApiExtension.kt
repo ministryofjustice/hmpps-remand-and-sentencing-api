@@ -48,6 +48,14 @@ class CourtDataIngestionApiMockServer : WireMockServer(WIREMOCK_PORT) {
           .withStatus(200),
       ),
   )
+  fun stubCourtHearingError(courtHearing: HmctsCourtHearing, prisonerNumber: String): StubMapping = stubFor(
+    get("/court-hearings/prisoner/$prisonerNumber/hearing/${courtHearing.hearingId}")
+      .willReturn(
+        aResponse()
+          .withHeader("Content-Type", "application/json")
+          .withStatus(500),
+      ),
+  )
 
   fun stubCourtHearingsByPrisoner(prisonerId: String, courtHearings: List<HmctsCourtHearing>): StubMapping = stubFor(
     get("/court-hearings/prisoner/$prisonerId")

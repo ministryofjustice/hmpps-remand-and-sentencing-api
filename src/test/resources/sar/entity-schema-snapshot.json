@@ -276,6 +276,15 @@
     "statusId": "String",
     "updatedAt": "ZonedDateTime"
   },
+  "HmctsDataOverrideEntity":  {
+    "id": "int",
+    "dataType": "HmctsDataType",
+    "field": "String",
+    "hmctsId": "String",
+    "hmctsValue": "String",
+    "hmppsId": "String",
+    "hmppsValue": "String"
+  },
   "HmctsResultCodeEntity": {
     "chargeOutcome": "ChargeOutcomeEntity",
     "id": "int",
