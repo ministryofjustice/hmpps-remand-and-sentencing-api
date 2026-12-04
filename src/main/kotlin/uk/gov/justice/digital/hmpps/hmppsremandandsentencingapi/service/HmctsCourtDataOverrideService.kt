@@ -32,6 +32,8 @@ class HmctsCourtDataOverrideService(
   }
 
   private fun checkForOverridenDataFromHmcts(appearanceId: UUID, hmctsCourtHearingId: UUID, prisonerId: String) {
+    val existingOverride = hmctsDataOverrideRepository.findByCourtAppearanceUuid(appearanceId)
+    if (existingOverride != null) return
     val storedAppearance = courtAppearanceService.findAppearanceByUuid(appearanceId)!!.record
     val hmctsAppearance = hmctsCourtDataService.getCourtAppearanceFromHmctsHearingId(hmctsCourtHearingId, prisonerId)
 
@@ -56,6 +58,7 @@ class HmctsCourtDataOverrideService(
       overrides.add(
         HmctsDataOverrideEntity(
           dataType = HmctsDataType.HEARING,
+          courtAppearanceUuid = storedAppearance.appearanceUuid,
           hmppsId = storedAppearance.appearanceUuid.toString(),
           hmctsId = hmctsAppearance.hmctsCourtHearingId.toString(),
           field = field,
@@ -87,12 +90,13 @@ class HmctsCourtDataOverrideService(
     hmctsAppearance.charges.forEach { hmctsCharge ->
       val storedCharge = storedChargesByHmctsId[hmctsCharge.hmctsChargeId]
       if (storedCharge != null) {
-        compareCharge(overrides, hmctsCharge, storedCharge)
+        compareCharge(storedAppearance, overrides, hmctsCharge, storedCharge)
         matchedStoredChargeIds.add(storedCharge.chargeUuid)
       } else {
         overrides.add(
           HmctsDataOverrideEntity(
             dataType = HmctsDataType.CHARGE,
+            courtAppearanceUuid = storedAppearance.appearanceUuid,
             hmppsId = null,
             hmctsId = hmctsCharge.hmctsChargeId.toString(),
             field = "charges",
@@ -109,6 +113,7 @@ class HmctsCourtDataOverrideService(
           HmctsDataOverrideEntity(
             dataType = HmctsDataType.CHARGE,
             hmppsId = storedCharge.chargeUuid.toString(),
+            courtAppearanceUuid = storedAppearance.appearanceUuid,
             hmctsId = null,
             field = "charges",
             hmctsValue = null,
@@ -119,6 +124,7 @@ class HmctsCourtDataOverrideService(
     return overrides
   }
   private fun compareCharge(
+    storedAppearance: CourtAppearance,
     overrides: MutableList<HmctsDataOverrideEntity>,
     hmctsCharge: Charge,
     storedCharge: Charge,
@@ -127,6 +133,7 @@ class HmctsCourtDataOverrideService(
       overrides.add(
         HmctsDataOverrideEntity(
           dataType = HmctsDataType.CHARGE,
+          courtAppearanceUuid = storedAppearance.appearanceUuid,
           hmppsId = storedCharge.chargeUuid.toString(),
           hmctsId = hmctsCharge.hmctsChargeId?.toString(),
           field = field,
@@ -260,6 +267,7 @@ private fun compareNextCourtHearing(
     overrides.add(
       HmctsDataOverrideEntity(
         dataType = HmctsDataType.NEXT_APPEARANCE,
+        courtAppearanceUuid = storedAppearance.appearanceUuid,
         hmppsId = storedAppearance.appearanceUuid.toString(),
         hmctsId = hmctsAppearance.hmctsCourtHearingId.toString(),
         field = field,
