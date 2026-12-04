@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.util.UUID
 
 @Entity
 @Table(name = "hmcts_data_override")
@@ -16,6 +17,9 @@ data class HmctsDataOverrideEntity(
   @Column
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   val id: Int = 0,
+
+  @Column
+  val courtAppearanceUuid: UUID,
 
   @Column
   @Enumerated(EnumType.STRING)

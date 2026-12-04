@@ -278,6 +278,7 @@
   },
   "HmctsDataOverrideEntity":  {
     "id": "int",
+    "courtAppearanceUuid": "UUID",
     "dataType": "HmctsDataType",
     "field": "String",
     "hmctsId": "String",
