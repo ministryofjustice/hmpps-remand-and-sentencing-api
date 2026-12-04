@@ -96,6 +96,7 @@ class CourtCaseController(
     val (courtCase, eventsToEmit, documentUpdates) = courtCaseService.putCourtCase(createCourtCase, courtCaseUuid)
     dpsDomainEventService.emitEvents(eventsToEmit)
     uploadedDocumentService.updateDocumentMetadata(documentUpdates)
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(courtCase.caseUniqueIdentifier, courtCase.prisonerId)
     return CreateCourtCaseResponse.from(courtCaseUuid, createCourtCase)
   }
 
