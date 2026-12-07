@@ -1,6 +1,8 @@
 package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.service
 
 import jakarta.persistence.EntityManager
+import org.awaitility.kotlin.await
+import org.awaitility.kotlin.untilAsserted
 import org.hibernate.Session
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -32,11 +34,16 @@ class NextCourtAppearanceServiceTests : IntegrationTestBase() {
     val (_, createdCourtCase) = createCourtCase()
     val session = entityManager.unwrap(Session::class.java)
     session.sessionFactory.statistics.isStatisticsEnabled = true
-    session.sessionFactory.statistics.clear()
-    val firstNextCourtAppearance = nextCourtAppearanceService.findFirstByPrisonerId(createdCourtCase.prisonerId)
-    Assertions.assertNotNull(firstNextCourtAppearance)
-    val statistics = session.sessionFactory.statistics
-    Assertions.assertEquals(1, statistics.prepareStatementCount)
+    // Statistics are factory-wide,
+    // so retry until no async work from other tests is counted
+    await untilAsserted {
+      cacheManager.getCache(Constants.NEXT_COURT_APPEARANCE_PERSON_CACHE_KEY)!!.clear()
+      session.sessionFactory.statistics.clear()
+      val firstNextCourtAppearance = nextCourtAppearanceService.findFirstByPrisonerId(createdCourtCase.prisonerId)
+      Assertions.assertNotNull(firstNextCourtAppearance)
+      val statistics = session.sessionFactory.statistics
+      Assertions.assertEquals(1, statistics.prepareStatementCount)
+    }
   }
 
   @Test

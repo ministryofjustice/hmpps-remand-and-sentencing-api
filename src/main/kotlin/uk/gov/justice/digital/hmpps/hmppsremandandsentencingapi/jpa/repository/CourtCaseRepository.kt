@@ -434,6 +434,32 @@ interface CourtCaseRepository :
   )
   fun findPrisonerIdsActiveCasesWithSentenceOnLatestRecall(@Param("prisonerIds") prisonerIds: Set<String>): List<String>
 
+  @Query(
+    value = """
+    SELECT EXISTS (
+      SELECT 1
+      FROM court_appearance ca
+      JOIN court_case cc ON cc.id = ca.court_case_id
+      JOIN appearance_charge ac ON ac.appearance_id = ca.id
+      JOIN charge c ON c.id = ac.charge_id
+      JOIN charge_outcome co ON co.id = c.charge_outcome_id
+      WHERE cc.case_unique_identifier = :courtCaseUuid
+        AND c.charge_uuid = :chargeUuid
+        AND ca.warrant_type = 'APPEAL'
+        AND ca.status_id <> 'DELETED'
+        AND cc.status_id <> 'DELETED'
+        AND c.status_id <> 'DELETED'
+        AND co.outcome_uuid = :outcomeUuid
+    )
+  """,
+    nativeQuery = true,
+  )
+  fun hasChargeOutcomeOnAppeal(
+    @Param("courtCaseUuid") courtCaseUuid: String,
+    @Param("chargeUuid") chargeUuid: UUID,
+    @Param("outcomeUuid") outcomeUuid: UUID,
+  ): Boolean
+
   companion object {
     const val ACTIVE_CASE_WITH_SENTENCE_ON_LATEST_RECALL_FROM_WHERE =
       """
