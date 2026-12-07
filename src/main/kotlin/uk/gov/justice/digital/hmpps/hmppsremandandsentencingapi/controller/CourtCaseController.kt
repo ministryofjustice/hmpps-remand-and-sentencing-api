@@ -307,4 +307,20 @@ class CourtCaseController(
     ],
   )
   fun getUnconfirmedSentenceFixCourtCasesByUuids(@RequestParam courtCaseUuids: List<String>): UnconfirmedCourtCases = courtCaseService.getUnconfirmedSentenceFixCourtCasesByUuids(courtCaseUuids)
+
+  @GetMapping("/court-case/{courtCaseUuid}/charge/{chargeUuid}/sentence-varied")
+  @PreAuthorize("hasAnyRole('ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI')")
+  @Operation(
+    summary = "determines whether the charge has a sentence varied outcome on an appeal hearing",
+    description = "This endpoint with will return a boolean to indicate whether the charge has a sentence varied outcome on an appeal hearing",
+  )
+  @ApiResponses(
+    value = [
+      ApiResponse(responseCode = "200", description = "Returns true or false to indicate whether the charge has a sentence varied outcome on an appeal hearing"),
+      ApiResponse(responseCode = "401", description = "Unauthorised, requires a valid Oauth2 token"),
+      ApiResponse(responseCode = "403", description = "Forbidden, requires an appropriate role"),
+      ApiResponse(responseCode = "400", description = "Invalid path parameters"),
+    ],
+  )
+  fun hasSentenceVariedChargeOutcome(@PathVariable courtCaseUuid: String, @PathVariable chargeUuid: String): Boolean = courtCaseService.hasSentenceVariedChargeOutcome(courtCaseUuid, chargeUuid)
 }

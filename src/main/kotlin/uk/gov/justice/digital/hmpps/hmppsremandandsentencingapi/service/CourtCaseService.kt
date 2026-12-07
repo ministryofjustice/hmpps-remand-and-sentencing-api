@@ -28,6 +28,7 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.error.ImmutableC
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.entity.CourtAppearanceEntity
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.entity.CourtCaseEntity
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.entity.audit.CourtCaseHistoryEntity
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.AppealOutcome
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.ChangeSource
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.CourtAppearanceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.CourtCaseEntityStatus
@@ -281,4 +282,6 @@ class CourtCaseService(
       prisonerIds.associateWith { PersonStatus(isOnRemand = it in onRemand, isCurrentlyOnRecall = it in onRecall) },
     )
   }
+
+  fun hasSentenceVariedChargeOutcome(courtCaseUuid: String, chargeUuid: String): Boolean = courtCaseRepository.hasChargeOutcomeOnAppeal(courtCaseUuid, UUID.fromString(chargeUuid), AppealOutcome.SENTENCE_VARIED.outcomeUuid)
 }
