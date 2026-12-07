@@ -30,6 +30,7 @@ class NextCourtAppearanceServiceTests : IntegrationTestBase() {
   @Test
   fun `a single sql is executed when retrieving findFirstByPrisonerId`() {
     val (_, createdCourtCase) = createCourtCase()
+    Thread.sleep(1000)
     val session = entityManager.unwrap(Session::class.java)
     session.sessionFactory.statistics.isStatisticsEnabled = true
     session.sessionFactory.statistics.clear()
