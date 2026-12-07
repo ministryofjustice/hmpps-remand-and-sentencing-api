@@ -28,11 +28,13 @@ class HasSentenceVariedChargeOutcomeTests : IntegrationTestBase() {
   }
 
   @ParameterizedTest(name = "{0}")
-  @ValueSource(strings = [
-    "019dab54-5e29-717a-ba48-1d6017b69af0",
-    "019dabb4-c632-7789-b18a-63915157510c",
-    "019daf9f-942d-7be3-b3f0-f4620bb7a8c8"
-  ])
+  @ValueSource(
+    strings = [
+      "019dab54-5e29-717a-ba48-1d6017b69af0",
+      "019dabb4-c632-7789-b18a-63915157510c",
+      "019daf9f-942d-7be3-b3f0-f4620bb7a8c8",
+    ],
+  )
   fun `should return false when multiple hearings same charge has one hearing charge outcome not set to Sentence Varied`(uuid: String) {
     val outcomeUuid = AppealOutcome.fromUuid(UUID.fromString(uuid))!!
     val createdCase = arrange("APPEAL", outcomeUuid.outcomeUuid)
@@ -45,6 +47,36 @@ class HasSentenceVariedChargeOutcomeTests : IntegrationTestBase() {
     val createdCase = arrange("APPEAL", AppealOutcome.SENTENCE_VARIED.outcomeUuid)
 
     actAssert(createdCase, false, UNKNOWN_CHARGE_UUID)
+  }
+
+  @Test
+  fun `should return false when the court case is deleted`() {
+    val createdCase = arrange("APPEAL", AppealOutcome.SENTENCE_VARIED.outcomeUuid)
+    val courtCase = courtCaseRepository.findByCaseUniqueIdentifier(createdCase.first)!!
+    courtCase.delete("SOME_USER")
+    courtCaseRepository.save(courtCase)
+
+    actAssert(createdCase, false)
+  }
+
+  @Test
+  fun `should return false when the court appearance is deleted`() {
+    val createdCase = arrange("APPEAL", AppealOutcome.SENTENCE_VARIED.outcomeUuid)
+    val appealAppearance = courtAppearanceRepository.findByAppearanceUuid(createdCase.second.appearances.first().appearanceUuid)!!
+    appealAppearance.delete("SOME_USER")
+    courtAppearanceRepository.save(appealAppearance)
+
+    actAssert(createdCase, false)
+  }
+
+  @Test
+  fun `should return false when the charge is deleted`() {
+    val createdCase = arrange("APPEAL", AppealOutcome.SENTENCE_VARIED.outcomeUuid)
+    val charges = chargeRepository.findByChargeUuid(UUID.fromString(CHARGE_UUID))
+    charges.forEach { it.delete("SOME_USER") }
+    chargeRepository.saveAll(charges)
+
+    actAssert(createdCase, false)
   }
 
   @Test

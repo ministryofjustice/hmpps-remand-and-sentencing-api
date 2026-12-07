@@ -447,6 +447,7 @@ interface CourtCaseRepository :
         AND c.charge_uuid = :chargeUuid
         AND ca.warrant_type = 'APPEAL'
         AND ca.status_id <> 'DELETED'
+        AND cc.status_id <> 'DELETED'
         AND c.status_id <> 'DELETED'
         AND co.outcome_uuid = :outcomeUuid
     )
