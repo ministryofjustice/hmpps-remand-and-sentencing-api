@@ -244,7 +244,7 @@ class HmctsCourtDataService(
       legacyData = null,
       mergedFromCase = null,
       createdAt = ZonedDateTime.now(),
-      findingOfDomesticAbuse = if (sentence == null) null else findingOfDomesticAbuse,
+      findingOfDomesticAbuse = if (sentence == null || !findingOfDomesticAbuse) null else true,
       hmctsChargeId = charge.chargeId,
       value = value,
     )
