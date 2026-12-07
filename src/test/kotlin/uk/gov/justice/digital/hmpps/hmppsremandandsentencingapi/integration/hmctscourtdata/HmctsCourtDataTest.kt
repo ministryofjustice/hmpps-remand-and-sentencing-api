@@ -717,7 +717,7 @@ class HmctsCourtDataTest : IntegrationTestBase() {
           legacyData = null,
           mergedFromCase = null,
           createdAt = response.charges.first().createdAt,
-          findingOfDomesticAbuse = false,
+          findingOfDomesticAbuse = null,
         ),
       )
     }
@@ -1170,7 +1170,7 @@ class HmctsCourtDataTest : IntegrationTestBase() {
           legacyData = null,
           mergedFromCase = null,
           createdAt = response.charges.first().createdAt,
-          findingOfDomesticAbuse = false,
+          findingOfDomesticAbuse = null,
         ),
 
       )
