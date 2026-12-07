@@ -6,12 +6,14 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.cache.CacheManager
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.person.PersonNextCourtAppearance
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.domain.event.EventSource
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.CourtAppearanceDomainEventService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.NextCourtAppearanceService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.Constants
+import java.util.concurrent.TimeUnit
 
 class NextCourtAppearanceServiceTests : IntegrationTestBase() {
 
@@ -27,9 +29,13 @@ class NextCourtAppearanceServiceTests : IntegrationTestBase() {
   @Autowired
   private lateinit var courtAppearanceDomainEventService: CourtAppearanceDomainEventService
 
+  @Autowired
+  lateinit var asyncExecutor: ThreadPoolTaskExecutor
+
   @Test
   fun `a single sql is executed when retrieving findFirstByPrisonerId`() {
     val (_, createdCourtCase) = createCourtCase()
+    asyncExecutor.threadPoolExecutor.awaitTermination(5, TimeUnit.SECONDS)
     val session = entityManager.unwrap(Session::class.java)
     session.sessionFactory.statistics.isStatisticsEnabled = true
     session.sessionFactory.statistics.clear()
