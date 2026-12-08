@@ -833,7 +833,17 @@ class HmctsCourtDataTest : IntegrationTestBase() {
       val hmctsCourtHearing = HMCTS_SENTENCE_HEARING.copy(
         charges = listOf(
           HMCTS_SENTENCED_CHARGE.copy(
-            results = listOf(HMCTS_SENTENCED_RESULT.copy(code = "YOI")),
+            results = listOf(
+              HMCTS_SENTENCED_RESULT.copy(
+                code = "YOI",
+                keyValuePairs = listOf(
+                  ResultKeyValue(
+                    key = "Custodial period",
+                    value = "12 Weeks",
+                  ),
+                ),
+              ),
+            ),
             startDate = LocalDate.of(2021, 8, 15),
             endDate = null,
             convictionDate = CONVICTION_2020_ACT_DATE,
@@ -866,10 +876,10 @@ class HmctsCourtDataTest : IntegrationTestBase() {
 
       Assertions.assertThat(response.charges.first().sentence?.periodLengths?.first()).isEqualTo(
         PeriodLength(
-          years = 1,
+          years = null,
           months = null,
-          weeks = null,
-          days = 60,
+          weeks = 12,
+          days = null,
           periodOrder = "years,months,weeks,days",
           periodLengthType = PeriodLengthType.SENTENCE_LENGTH,
           legacyData = null,

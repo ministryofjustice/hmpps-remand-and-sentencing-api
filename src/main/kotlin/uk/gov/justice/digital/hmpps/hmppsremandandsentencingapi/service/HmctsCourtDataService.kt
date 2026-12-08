@@ -295,7 +295,6 @@ class HmctsCourtDataService(
       return null
     }
 
-    val periods = mutableListOf<PeriodLength?>()
     val result = resultsWithMapping[0]
     val consecutive = result.findValue(HmctsResultKeys.CONSECUTIVE_TO_OFFENCE) != null ||
       result.findValue(HmctsResultKeys.CONCURRENT) == "false"
@@ -338,14 +337,15 @@ class HmctsCourtDataService(
 
     log.debug("Found sentence types: ${sentenceTypes.size}, ${sentenceTypes.joinToString(", ") { it.description }}")
 
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.IMPRISONMENT_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
+    val periods = mutableListOf<PeriodLength>()
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.IMPRISONMENT_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
     if (periods.isEmpty()) {
-      periods.add(periodLengthFromResult(result, HmctsResultKeys.CUSTODIAL_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
+      periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.CUSTODIAL_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
     }
     if (!result.findValue(HmctsResultKeys.LESSER_TERM_IMPOSED).isNullOrEmpty()) {
-      periods.add(periodLengthFromResult(result, HmctsResultKeys.LESSER_TERM_IMPOSED, PeriodLengthType.SENTENCE_LENGTH))
+      periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.LESSER_TERM_IMPOSED, PeriodLengthType.SENTENCE_LENGTH))
     } else {
-      periods.add(
+      periods.addIfNotNull(
         periodLengthFromResult(
           result,
           HmctsResultKeys.ORIGINAL_CUSTODY_TERM,
@@ -353,19 +353,19 @@ class HmctsCourtDataService(
         ),
       )
     }
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.PERIOD_OF_DETENTION_AND_TRAINING, PeriodLengthType.TERM_LENGTH))
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.APPROPRIATE_CUSTODIAL_TERM, PeriodLengthType.CUSTODIAL_TERM))
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.EXTENSION_PERIOD, PeriodLengthType.LICENCE_PERIOD))
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.MINIMUM_TERM, PeriodLengthType.TARIFF_LENGTH))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.PERIOD_OF_DETENTION_AND_TRAINING, PeriodLengthType.TERM_LENGTH))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.APPROPRIATE_CUSTODIAL_TERM, PeriodLengthType.CUSTODIAL_TERM))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.EXTENSION_PERIOD, PeriodLengthType.LICENCE_PERIOD))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.MINIMUM_TERM, PeriodLengthType.TARIFF_LENGTH))
 
     if (expectedClassification == SentenceTypeClassification.SOPC) {
-      periods.add(sopcYearLicensePeriodLength())
+      periods.addIfNotNull(sopcYearLicensePeriodLength())
     }
 
     return Sentence(
       sentenceUuid = UUID.randomUUID(),
       chargeNumber = "-1",
-      periodLengths = periods.filterNotNull(),
+      periodLengths = periods,
       consecutiveToSentenceUuid = null,
       sentenceServeType = if (consecutive) "CONSECUTIVE" else "CONCURRENT",
       sentenceType = sentenceType,
@@ -456,4 +456,8 @@ class HmctsCourtDataService(
       hmctsCourtHearingId = null,
     )
   }
+}
+
+fun <T> MutableList<T>.addIfNotNull(item: T?) {
+  item?.let(::add)
 }
