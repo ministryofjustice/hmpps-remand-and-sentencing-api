@@ -339,6 +339,9 @@ class HmctsCourtDataService(
     log.debug("Found sentence types: ${sentenceTypes.size}, ${sentenceTypes.joinToString(", ") { it.description }}")
 
     periods.add(periodLengthFromResult(result, HmctsResultKeys.IMPRISONMENT_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
+    if (periods.isEmpty()) {
+      periods.add(periodLengthFromResult(result, HmctsResultKeys.CUSTODIAL_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
+    }
     if (!result.findValue(HmctsResultKeys.LESSER_TERM_IMPOSED).isNullOrEmpty()) {
       periods.add(periodLengthFromResult(result, HmctsResultKeys.LESSER_TERM_IMPOSED, PeriodLengthType.SENTENCE_LENGTH))
     } else {
