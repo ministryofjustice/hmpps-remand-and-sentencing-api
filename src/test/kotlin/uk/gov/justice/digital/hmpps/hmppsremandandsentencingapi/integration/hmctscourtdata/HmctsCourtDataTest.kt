@@ -829,6 +829,56 @@ class HmctsCourtDataTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `Test get appearance from hmcts YOI`() {
+      val hmctsCourtHearing = HMCTS_SENTENCE_HEARING.copy(
+        charges = listOf(
+          HMCTS_SENTENCED_CHARGE.copy(
+            results = listOf(HMCTS_SENTENCED_RESULT.copy(code = "YOI")),
+            startDate = LocalDate.of(2021, 8, 15),
+            endDate = null,
+            convictionDate = CONVICTION_2020_ACT_DATE,
+          ),
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+      PrisonSearchExtension.prisonSearch.stubPrisonSearchDetails(
+        DEFAULT_PRISONER_ID,
+        PrisonSearchDetails(
+          "KMI",
+          "Kirkham (HMP)",
+          CONVICTION_2020_ACT_DATE.minusYears(19),
+        ),
+      )
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.charges.first().sentence?.periodLengths?.first()).isEqualTo(
+        PeriodLength(
+          years = 1,
+          months = null,
+          weeks = null,
+          days = 60,
+          periodOrder = "years,months,weeks,days",
+          periodLengthType = PeriodLengthType.SENTENCE_LENGTH,
+          legacyData = null,
+          periodLengthUuid = response.charges.first().sentence?.periodLengths?.first()?.periodLengthUuid!!,
+        ),
+      )
+    }
+
+    @Test
     fun `Test get appearance from hmcts DTO sentence data`() {
       val hmctsCourtHearing = HMCTS_SENTENCE_HEARING.copy(
         charges = listOf(
