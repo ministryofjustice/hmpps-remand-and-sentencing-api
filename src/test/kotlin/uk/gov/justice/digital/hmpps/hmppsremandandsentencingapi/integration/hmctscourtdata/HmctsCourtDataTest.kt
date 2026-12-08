@@ -391,6 +391,36 @@ class HmctsCourtDataTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `Test get remand appearance with empty charge results filtered out`() {
+      val hmctsCourtHearing = HMCTS_REMAND_HEARING.copy(
+        charges = listOf(
+          HMCTS_REMANDED_CHARGE.copy(),
+          HMCTS_REMANDED_CHARGE.copy(
+            results = emptyList(),
+          ),
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.charges.size).isEqualTo(1)
+    }
+
+    @Test
     fun `Test get remand appearance with discrepancy with offence dates and wording`() {
       val hmctsCourtHearing = HMCTS_REMAND_HEARING.copy(
         charges = listOf(
@@ -420,6 +450,38 @@ class HmctsCourtDataTest : IntegrationTestBase() {
 
       Assertions.assertThat(response.charges.first().offenceStartDate).isNull()
       Assertions.assertThat(response.charges.first().offenceEndDate).isNull()
+    }
+
+    @Test
+    fun `Test get remand appearance with special case of offence dates the same`() {
+      val hmctsCourtHearing = HMCTS_REMAND_HEARING.copy(
+        charges = listOf(
+          HMCTS_REMANDED_CHARGE.copy(
+            startDate = LocalDate.of(2026, 6, 15),
+            endDate = LocalDate.of(2026, 6, 15),
+            wording = "On 15/6/2026 commited Theft from the person of another",
+          ),
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.charges.first().offenceStartDate).isEqualTo(LocalDate.of(2026, 6, 15))
+      Assertions.assertThat(response.charges.first().offenceEndDate).isEqualTo(LocalDate.of(2026, 6, 15))
     }
 
     @Test

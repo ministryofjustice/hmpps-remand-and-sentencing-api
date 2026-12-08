@@ -66,7 +66,7 @@ class HmctsCourtDataService(
     val resultCodes = hmctsResultCodeService.getAllByStatus(listOf(ReferenceEntityStatus.ACTIVE))
     val aggravatingFactors = aggravatingFactorsService.getAllByStatuses(listOf(AggravatingFactorStatus.ACTIVE))
     val anyConviction = hearing.charges.any { it.convictionDate != null }
-    var charges = hearing.charges.map { mapCharge(it, prisoner, resultCodes, aggravatingFactors, anyConviction) }
+    var charges = hearing.charges.mapNotNull { mapCharge(it, prisoner, resultCodes, aggravatingFactors, anyConviction) }
 
     charges = setFirstSentencedChargeToForthwith(charges)
 
@@ -200,7 +200,8 @@ class HmctsCourtDataService(
     resultCodes: List<HmctsResultCode>,
     aggravatingFactors: List<AggravatingFactor>,
     anyConviction: Boolean,
-  ): Charge {
+  ): Charge? {
+    if (charge.results.isEmpty()) return null
     val resultsWithMapping = charge.results.filter { result -> resultCodes.find { result.code == it.resultCode } != null }
     val resultsWithMostImportantMapping = findMostImportantMappingResults(resultCodes, resultsWithMapping)
     val factors = aggravatingFactors.filter { factor -> charge.results.find { it.code == factor.code } != null }
@@ -227,8 +228,8 @@ class HmctsCourtDataService(
     } else {
       null
     }
-    var offenceDates = HmctsOffenceDateWordingParser(charge.wording).parseOffenceDates()
-    offenceDates = if (offenceDates != null && (offenceDates.startDate != charge.startDate || offenceDates.endDate != charge.endDate)) {
+    val wordingOffenceDates = HmctsOffenceDateWordingParser(charge.wording).parseOffenceDates()
+    val offenceDates = if (isDiscrepancyWithWordingAndStructuredOffenceDates(charge, wordingOffenceDates)) {
       null
     } else {
       OffenceDates(charge.startDate, charge.endDate)
@@ -248,6 +249,28 @@ class HmctsCourtDataService(
       hmctsChargeId = charge.chargeId,
       value = value,
     )
+  }
+
+  private fun isDiscrepancyWithWordingAndStructuredOffenceDates(
+    charge: HmctsCourtCharge,
+    wordingOffenceDates: OffenceDates?,
+  ): Boolean {
+    // Unable to parse offence dates from wording, use structured data.
+    if (wordingOffenceDates == null) {
+      return false
+    }
+
+    // Wording and structured data match
+    if (wordingOffenceDates.startDate == charge.startDate && wordingOffenceDates.endDate == charge.endDate) {
+      return false
+    }
+
+    // Special case where structured data has the same start date and end date, but only one data present in wording.
+    if (charge.startDate == charge.endDate && charge.startDate == wordingOffenceDates.startDate && wordingOffenceDates.endDate == null) {
+      return false
+    }
+
+    return true
   }
 
   private fun findMostImportantMappingResults(
