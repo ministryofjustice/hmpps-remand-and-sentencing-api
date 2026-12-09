@@ -236,6 +236,7 @@
     "createdAt": "ZonedDateTime",
     "createdBy": "String",
     "createdPrison": "String",
+    "extraCaseInformation": "String",
     "id": "int",
     "latestCourtAppearance": "CourtAppearanceEntity",
     "legacyData": "CourtCaseLegacyData",
@@ -254,6 +255,7 @@
     "createdAt": "ZonedDateTime",
     "createdBy": "String",
     "createdPrison": "String",
+    "extraCaseInformation": "String",
     "id": "int",
     "latestCourtAppearanceId": "Integer",
     "legacyData": "CourtCaseLegacyData",
@@ -276,15 +278,15 @@
     "statusId": "String",
     "updatedAt": "ZonedDateTime"
   },
-  "HmctsDataOverrideEntity":  {
-    "id": "int",
+  "HmctsDataOverrideEntity": {
     "courtAppearanceUuid": "UUID",
     "dataType": "HmctsDataType",
     "field": "String",
     "hmctsId": "String",
     "hmctsValue": "String",
     "hmppsId": "String",
-    "hmppsValue": "String"
+    "hmppsValue": "String",
+    "id": "int"
   },
   "HmctsResultCodeEntity": {
     "chargeOutcome": "ChargeOutcomeEntity",
