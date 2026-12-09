@@ -1332,6 +1332,62 @@ class HmctsCourtDataTest : IntegrationTestBase() {
       Assertions.assertThat(response.charges.first().sentence?.sentenceType?.sentenceTypeUuid).isEqualTo(sentenceType)
     }
 
+    @Test
+    fun `Test get appearance from hmcts consecutive standard sentence data`() {
+      val hmctsCourtHearing = HMCTS_SENTENCE_HEARING.copy(
+        charges = listOf(
+          HMCTS_SENTENCED_CHARGE.copy(
+            results = listOf(
+              HMCTS_SENTENCED_RESULT.copy(
+                keyValuePairs = listOf(
+                  ResultKeyValue(
+                    "Concurrent",
+                    "false",
+                  ),
+                ),
+              ),
+            ),
+          ),
+          HMCTS_SENTENCED_CHARGE.copy(
+            results = listOf(
+              HMCTS_SENTENCED_RESULT.copy(
+                keyValuePairs = listOf(
+                  ResultKeyValue(
+                    "Concurrent",
+                    "false",
+                  ),
+                  ResultKeyValue(
+                    "Consecutive to offence",
+                    "1",
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.charges[0].sentence!!.sentenceServeType).isEqualTo("FORTHWITH")
+      Assertions.assertThat(response.charges[1].sentence!!.sentenceServeType).isEqualTo("CONSECUTIVE")
+    }
+
     fun sentenceTestProvider(): Stream<Arguments> = Stream.of(
       Arguments.of(
         "2020 ORA Standard Determinate Sentences",
