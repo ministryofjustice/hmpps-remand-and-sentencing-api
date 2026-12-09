@@ -296,8 +296,7 @@ class HmctsCourtDataService(
     }
 
     val result = resultsWithMapping[0]
-    val consecutive = result.findValue(HmctsResultKeys.CONSECUTIVE_TO_OFFENCE) != null ||
-      result.findValue(HmctsResultKeys.CONCURRENT) == "false"
+    val consecutive = result.findValue(HmctsResultKeys.CONSECUTIVE_TO_OFFENCE) != null
 
     if (!result.hasAnySentencingKey()) {
       return null
