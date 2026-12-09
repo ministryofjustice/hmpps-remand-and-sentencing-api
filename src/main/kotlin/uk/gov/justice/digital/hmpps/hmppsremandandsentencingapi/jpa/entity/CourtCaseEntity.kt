@@ -180,6 +180,8 @@ class CourtCaseEntity(
   @Column
   var reason: String? = null,
 
+  var extraCaseInformation: String? = null,
+
   @JdbcTypeCode(SqlTypes.JSON)
   var legacyData: CourtCaseLegacyData? = null,
 
