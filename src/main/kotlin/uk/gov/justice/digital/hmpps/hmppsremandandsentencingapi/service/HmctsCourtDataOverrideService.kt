@@ -187,11 +187,14 @@ class HmctsCourtDataOverrideService(
       storedCharge.findingOfDomesticAbuse,
     )
 
-    compareField(
-      "charges.value",
-      hmctsCharge.value,
-      storedCharge.value,
-    )
+    val valueSame = (hmctsCharge.value == null && storedCharge.value == null) || hmctsCharge.value?.compareTo(storedCharge.value) == 0
+    if (!valueSame) {
+      addOverride(
+        "charges.value",
+        hmctsCharge.value?.toString(),
+        storedCharge.value?.toString(),
+      )
+    }
 
     val hmctsAggravatingFactors =
       hmctsCharge.aggravatingFactors
