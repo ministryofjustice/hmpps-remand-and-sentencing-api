@@ -29,7 +29,7 @@ class HmctsHearingAutopopulateEligibilityService(
   fun isHmctsHearingEligibleForAutopopulate(hearing: HmctsCourtHearing, prisonerNumber: String): HmctsHearingAutopopulateEligibility {
     val hasWarrantAndPcr = hearing.documents.any { it.isWarrant() } && hearing.documents.any { it.isPcr() }
 
-    val cases = hearing.caseReferences.map { courtCaseRepository.findCourtCasesByPrisonerAndCourtCaseReference(prisonerNumber, it).maxByOrNull { it.appearances.maxOf { it.appearanceDate } } }
+    val cases = hearing.caseReferences.map { courtCaseRepository.findCourtCasesByPrisonerAndCourtCaseReference(prisonerNumber, "%$it%").maxByOrNull { it.appearances.maxOf { it.appearanceDate } } }
     val caseIdentifiers = cases.filter { it?.latestCourtAppearance?.courtCaseReference != null }.map { ExistingCaseReferenceAndId(it!!.latestCourtAppearance!!.courtCaseReference!!, it.caseUniqueIdentifier) }
     val case = cases.firstOrNull()
     val rasHearing = case?.appearances?.filter { it.statusId == CourtAppearanceEntityStatus.ACTIVE }?.find { it.appearanceDate == hearing.hearingDate }
