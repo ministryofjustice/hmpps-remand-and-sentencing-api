@@ -475,6 +475,23 @@ class ThingsToDoTest : IntegrationTestBase() {
         null,
       ),
       Arguments.of(
+        "Existing court case with partial case reference match with sentencing warrant gives no thing to do",
+        listOf(SENTENCING_HEARING),
+        { test: ThingsToDoTest ->
+          test.createCourtCase(
+            DpsDataCreator.dpsCreateCourtCase(
+              prisonerId = PRISONER_ID,
+              appearances = listOf(
+                DpsDataCreator.dpsCreateCourtAppearance(
+                  courtCaseReference = SENTENCING_HEARING.caseReferences[0] + "/1",
+                ),
+              ),
+            ),
+          ).first
+        },
+        null,
+      ),
+      Arguments.of(
         "Existing legacy court case with sentencing warrant gives no thing to do",
         listOf(SENTENCING_HEARING),
         { test: ThingsToDoTest ->
