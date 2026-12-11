@@ -57,7 +57,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CreateCourtCaseResponse'
-  /court-cases:
+  /court-case/batch:
     put:
       tags:
         - court-case-controller
