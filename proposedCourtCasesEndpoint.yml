@@ -1,0 +1,575 @@
+openapi: 3.1.0
+info:
+  title: HMPPS Remand and Sentencing API
+  description: Recording Remand and sentencing
+  contact:
+    name: HMPPS Digital Studio
+    email: feedback@digital.justice.gov.uk
+  version: 2026-12-09.3140.a34343e
+servers:
+  - url: http://localhost:8080
+    description: Local
+tags:
+  - name: court-case-controller
+    description: Court case
+paths:
+  /court-case/{courtCaseUuid}:
+    put:
+      tags:
+        - court-case-controller
+      summary: Create Court case (existing create endpoint, will still remain)
+      description: This endpoint will create a court case
+      operationId: putCourtCase
+      parameters:
+        - name: courtCaseUuid
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCourtCase'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateCourtCaseResponse'
+        '201':
+          description: Returns court case UUID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateCourtCaseResponse'
+        '401':
+          description: Unauthorised, requires a valid Oauth2 token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateCourtCaseResponse'
+        '403':
+          description: Forbidden, requires an appropriate role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateCourtCaseResponse'
+  /court-case/batch:
+    put:
+      tags:
+        - court-case-controller
+      summary: Upsert Court cases (proposed)
+      description: This endpoint will upsert multiple court cases at once. If the court case already exists it will create the appearances that are within the appearances field and keep all the existing court appearances that are already in the court case
+      operationId: putCourtCases
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCourtCases'
+        required: true
+      responses:
+        '200':
+          description: OK
+components:
+  schemas:
+    PeriodLengthLegacyData:
+      type: object
+      properties:
+        lifeSentence:
+          type:
+            - boolean
+            - 'null'
+        sentenceTermCode:
+          type:
+            - string
+            - 'null'
+        sentenceTermDescription:
+          type:
+            - string
+            - 'null'
+    CreatePeriodLength:
+      type: object
+      properties:
+        periodLengthUuid:
+          type: string
+          format: uuid
+        years:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        months:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        weeks:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        days:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        periodOrder:
+          type: string
+        type:
+          type: string
+          enum:
+            - SENTENCE_LENGTH
+            - CUSTODIAL_TERM
+            - LICENCE_PERIOD
+            - TARIFF_LENGTH
+            - TERM_LENGTH
+            - OVERALL_SENTENCE_LENGTH
+            - BREACH_OF_SUPERVISION_REQUIREMENTS
+            - BREACH_OF_IMPRISONABLE_OFFENCE
+            - UNSUPPORTED
+        prisonId:
+          type: string
+        legacyData:
+          oneOf:
+            - $ref: '#/components/schemas/PeriodLengthLegacyData'
+            - type: 'null'
+      required:
+        - periodOrder
+        - prisonId
+        - type
+    CaseReferenceLegacyData:
+      type: object
+      properties:
+        offenderCaseReference:
+          type: string
+        updatedDate:
+          type: string
+          format: date-time
+        source:
+          type:
+            - string
+            - 'null'
+          enum:
+            - NOMIS
+            - DPS
+      required:
+        - offenderCaseReference
+        - updatedDate
+    UploadedDocument:
+      type: object
+      properties:
+        documentUUID:
+          type: string
+          format: uuid
+        documentType:
+          type: string
+        fileName:
+          type: string
+        courtDataIngested:
+          type: boolean
+      required:
+        - courtDataIngested
+        - documentType
+        - documentUUID
+        - fileName
+    CourtCaseLegacyData:
+      type: object
+      properties:
+        caseReferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseReferenceLegacyData'
+        bookingId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+      required:
+        - caseReferences
+    AggravatingFactor:
+      type: object
+      properties:
+        code:
+          type: string
+        title:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        displayOrder:
+          type: integer
+          format: int32
+      required:
+        - code
+        - displayOrder
+        - title
+    ChargeLegacyData:
+      type: object
+      properties:
+        postedDate:
+          type:
+            - string
+            - 'null'
+        nomisOutcomeCode:
+          type:
+            - string
+            - 'null'
+        outcomeDescription:
+          type:
+            - string
+            - 'null'
+        outcomeDispositionCode:
+          type:
+            - string
+            - 'null'
+        outcomeConvictionFlag:
+          type:
+            - boolean
+            - 'null'
+        offenceDescription:
+          type:
+            - string
+            - 'null'
+    CreateFineAmount:
+      type: object
+      properties:
+        fineAmount:
+          type: number
+      required:
+        - fineAmount
+    CreateSentence:
+      type: object
+      properties:
+        sentenceUuid:
+          type: string
+          format: uuid
+        chargeNumber:
+          type:
+            - string
+            - 'null'
+        periodLengths:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreatePeriodLength'
+        sentenceServeType:
+          type: string
+        consecutiveToSentenceUuid:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        sentenceTypeId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        convictionDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        fineAmount:
+          oneOf:
+            - $ref: '#/components/schemas/CreateFineAmount'
+            - type: 'null'
+        prisonId:
+          type:
+            - string
+            - 'null'
+        status:
+          type:
+            - string
+            - 'null'
+          enum:
+            - ACTIVE
+            - DUPLICATE
+            - DELETED
+            - MANY_CHARGES_DATA_FIX
+            - INACTIVE
+        reason:
+          type:
+            - string
+            - 'null'
+      required:
+        - periodLengths
+        - sentenceServeType
+        - sentenceUuid
+    CreateCharge:
+      type: object
+      properties:
+        appearanceUuid:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        chargeUuid:
+          type: string
+          format: uuid
+        offenceCode:
+          type: string
+        offenceStartDate:
+          type: string
+          format: date
+        offenceEndDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        outcomeUuid:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        findingOfDomesticAbuse:
+          type:
+            - boolean
+            - 'null'
+        sentence:
+          oneOf:
+            - $ref: '#/components/schemas/CreateSentence'
+            - type: 'null'
+        legacyData:
+          oneOf:
+            - $ref: '#/components/schemas/ChargeLegacyData'
+            - type: 'null'
+        prisonId:
+          type: string
+        replacingChargeUuid:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        createChargeOrder:
+          type:
+            - integer
+            - 'null'
+          format: int32
+        hmctsChargeId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        aggravatingFactors:
+          type: array
+          items:
+            $ref: '#/components/schemas/AggravatingFactor'
+        value:
+          type:
+            - number
+            - 'null'
+      required:
+        - offenceCode
+        - offenceStartDate
+        - prisonId
+    CreateNextCourtAppearance:
+      type: object
+      properties:
+        appearanceDate:
+          type: string
+          format: date
+        appearanceTime:
+          type:
+            - string
+            - 'null'
+          example: '06:44:49.476072032'
+        courtCode:
+          type: string
+        appearanceTypeUuid:
+          type: string
+          format: uuid
+        prisonId:
+          type: string
+        courtAppearanceSubtypeUuid:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        hmctsCourtHearingId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+      required:
+        - appearanceDate
+        - appearanceTypeUuid
+        - courtCode
+        - prisonId
+    CourtAppearanceLegacyData:
+      type: object
+      properties:
+        postedDate:
+          type:
+            - string
+            - 'null'
+        nomisOutcomeCode:
+          type:
+            - string
+            - 'null'
+        outcomeDescription:
+          type:
+            - string
+            - 'null'
+        nextEventDateTime:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        appearanceTime:
+          type:
+            - string
+            - 'null'
+          example: '06:44:49.476072032'
+        outcomeDispositionCode:
+          type:
+            - string
+            - 'null'
+        outcomeConvictionFlag:
+          type:
+            - boolean
+            - 'null'
+        nomisAppearanceTypeCode:
+          type:
+            - string
+            - 'null'
+        comments:
+          type:
+            - string
+            - 'null'
+    CreateCourtAppearance:
+      type: object
+      properties:
+        courtCaseUuid:
+          type:
+            - string
+            - 'null'
+        appearanceUuid:
+          type: string
+          format: uuid
+        outcomeUuid:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        courtCode:
+          type: string
+        courtCaseReference:
+          type:
+            - string
+            - 'null'
+        criminalAppealOfficeReference:
+          type:
+            - string
+            - 'null'
+        appearanceDate:
+          type: string
+          format: date
+        warrantType:
+          type: string
+        nextCourtAppearance:
+          oneOf:
+            - $ref: '#/components/schemas/CreateNextCourtAppearance'
+            - type: 'null'
+        charges:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateCharge'
+        overallConvictionDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        legacyData:
+          oneOf:
+            - $ref: '#/components/schemas/CourtAppearanceLegacyData'
+            - type: 'null'
+        prisonId:
+          type: string
+        documents:
+          type:
+            - array
+            - 'null'
+          items:
+            $ref: '#/components/schemas/UploadedDocument'
+        periodLengths:
+          type:
+            - array
+            - 'null'
+          items:
+            $ref: '#/components/schemas/CreatePeriodLength'
+        hmctsCourtHearingId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+      required:
+        - appearanceDate
+        - charges
+        - courtCode
+        - prisonId
+        - warrantType
+    CreateCourtCase:
+      type: object
+      properties:
+        prisonerId:
+          type: string
+        prisonId:
+          type: string
+        courtCaseUuid:
+          type: string
+          format: uuid
+        appearances:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateCourtAppearance'
+        legacyData:
+          oneOf:
+            - $ref: '#/components/schemas/CourtCaseLegacyData'
+            - type: 'null'
+      required:
+        - appearances
+        - prisonId
+        - prisonerId
+    CreateCourtCases:
+      type: object
+      properties:
+        courtCases:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateCourtCase'
+    CreateChargeResponse:
+      type: object
+      properties:
+        chargeUuid:
+          type: string
+          format: uuid
+      required:
+        - chargeUuid
+    CreateCourtAppearanceResponse:
+      type: object
+      properties:
+        appearanceUuid:
+          type: string
+          format: uuid
+      required:
+        - appearanceUuid
+    CreateCourtCaseResponse:
+      type: object
+      properties:
+        courtCaseUuid:
+          type: string
+        appearances:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateCourtAppearanceResponse'
+        charges:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateChargeResponse'
+      required:
+        - appearances
+        - charges
+        - courtCaseUuid
