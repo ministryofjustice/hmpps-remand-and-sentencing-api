@@ -785,6 +785,62 @@ class HmctsCourtDataTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `Test get most important sentencing overall outcome selected`() {
+      val hmctsCourtHearing = HMCTS_SENTENCE_HEARING.copy(
+        charges = listOf(
+          HMCTS_SENTENCED_CHARGE,
+          HMCTS_SENTENCED_CHARGE.copy(
+            results = listOf(
+              HMCTS_SENTENCED_RESULT.copy(
+                code = "DTO",
+                keyValuePairs = listOf(
+                  ResultKeyValue(
+                    key = "Period of detention and training",
+                    value = "2 Years 10 Weeks",
+                  ),
+                ),
+              ),
+            ),
+            startDate = LocalDate.of(2016, 8, 15),
+            endDate = null,
+            convictionDate = CONVICTION_2020_ACT_DATE,
+          ),
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.outcome).isEqualTo(
+        CourtAppearanceOutcome(
+          outcomeUuid = UUID.fromString("62412083-9892-48c9-bf01-7864af4a8b3c"),
+          outcomeName = "Imprisonment",
+          nomisCode = "1002",
+          outcomeType = "SENTENCING",
+          displayOrder = 10,
+          relatedChargeOutcomeUuid = UUID.fromString("f17328cf-ceaa-43c2-930a-26cf74480e18"),
+          isSubList = false,
+          dispositionCode = "FINAL",
+          status = ReferenceEntityStatus.ACTIVE,
+          warrantType = "SENTENCING",
+        ),
+      )
+    }
+
+    @Test
     fun `Test get appearance from hmcts standard sentence data with other non sentencing mapped results`() {
       val hmctsCourtHearing = HMCTS_SENTENCE_HEARING.copy(
         charges = listOf(
