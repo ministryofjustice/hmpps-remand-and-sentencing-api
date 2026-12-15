@@ -24,10 +24,22 @@ class HmctsCourtDataOverrideService(
 
   @Transactional
   @Async
-  fun checkForOverridenDataFromHmctsNewCourtCase(caseUniqueIdentifier: String, prisonerId: String) {
-    val latestCourtAppearance = courtCaseRepository.findByCaseUniqueIdentifier(caseUniqueIdentifier)?.latestCourtAppearance
+  fun checkForOverridenDataFromHmctsNewCourtCases(courtCases: List<CourtCaseData>) {
+    courtCases.forEach { courtCaseData ->
+      checkCourtCase(courtCaseData)
+    }
+  }
+
+  @Transactional
+  @Async
+  fun checkForOverridenDataFromHmctsNewCourtCase(courtCaseData: CourtCaseData) {
+    checkCourtCase(courtCaseData)
+  }
+
+  private fun checkCourtCase(courtCaseData: CourtCaseData) {
+    val latestCourtAppearance = courtCaseRepository.findByCaseUniqueIdentifier(courtCaseData.courtCaseUuid)?.latestCourtAppearance
     if (latestCourtAppearance?.hmctsCourtHearingId != null) {
-      checkForOverridenDataFromHmcts(latestCourtAppearance.appearanceUuid, latestCourtAppearance.hmctsCourtHearingId!!, prisonerId)
+      checkForOverridenDataFromHmcts(latestCourtAppearance.appearanceUuid, latestCourtAppearance.hmctsCourtHearingId!!, courtCaseData.prisonerId)
     }
   }
 
@@ -347,3 +359,8 @@ data class PeriodLengthComparison(
     )
   }
 }
+
+data class CourtCaseData(
+  val courtCaseUuid: String,
+  val prisonerId: String,
+)

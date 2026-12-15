@@ -12,6 +12,8 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.C
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CreateSentence
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.UploadedDocument
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.appearanceoutcome.CreateAppearanceOutcome
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCase
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCases
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.chargeoutcome.CreateChargeOutcome
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.courtappearanceschedule.UpdateCourtAppearanceSchedule
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.hmctsresultcode.CreateHmctsResultCode
@@ -365,5 +367,14 @@ class DpsDataCreator {
       comments,
       prisonCode,
     )
+
+    fun batchUpsertCourtCase(
+      prisonerId: String = DEFAULT_PRISONER_ID,
+      prisonId: String = "PRISON1",
+      courtCaseUuid: String = UUID.randomUUID().toString(),
+      appearances: List<CreateCourtAppearance> = listOf(dpsCreateNonSentencedCourtAppearance()),
+    ): BatchUpsertCourtCase = BatchUpsertCourtCase(prisonerId, prisonId, courtCaseUuid, appearances, null)
+
+    fun batchUpsertCourtCases(courtCases: List<BatchUpsertCourtCase> = listOf(batchUpsertCourtCase())): BatchUpsertCourtCases = BatchUpsertCourtCases(courtCases)
   }
 }
