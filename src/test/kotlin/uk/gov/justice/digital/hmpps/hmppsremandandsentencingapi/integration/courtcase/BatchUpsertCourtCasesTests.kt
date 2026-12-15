@@ -1,0 +1,104 @@
+package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.courtcase
+
+import org.junit.jupiter.api.Test
+import org.springframework.http.MediaType
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.IntegrationTestBase
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.DpsDataCreator
+import java.time.LocalDate
+import java.util.UUID
+
+class BatchUpsertCourtCasesTests : IntegrationTestBase() {
+
+  @Test
+  fun `create a new appearance in existing court case and whole new court case with a new court appearance`() {
+    val sentencedAppearance = DpsDataCreator.dpsCreateCourtAppearance(appearanceDate = LocalDate.now().minusMonths(1), nextCourtAppearance = null)
+    val (existingCourtCaseUuid, existingCourtCase) = createCourtCase(DpsDataCreator.dpsCreateCourtCase(appearances = listOf(sentencedAppearance)))
+    val existingCharge = existingCourtCase.appearances.first().charges.first()
+    val appealCharge = existingCharge.copy(sentence = null, outcomeUuid = UUID.fromString("019daf9f-942d-7be3-b3f0-f4620bb7a8c8"))
+    val appealCourtAppearance = DpsDataCreator.dpsCreateCourtAppearance(outcomeUuid = UUID.fromString("019daf9f-942d-72fe-bc0a-2d504d86a942"), nextCourtAppearance = null, charges = listOf(appealCharge))
+    val remandCourtAppearance = DpsDataCreator.dpsCreateNonSentencedCourtAppearance()
+    val existingBatchCourtCase = DpsDataCreator.batchUpsertCourtCase(prisonerId = existingCourtCase.prisonerId, prisonId = existingCourtCase.prisonId, courtCaseUuid = existingCourtCaseUuid, appearances = listOf(appealCourtAppearance))
+    val newBatchCourtCase = DpsDataCreator.batchUpsertCourtCase(prisonerId = existingCourtCase.prisonerId, prisonId = existingCourtCase.prisonId, appearances = listOf(remandCourtAppearance))
+    val batchCourtCases = DpsDataCreator.batchUpsertCourtCases(courtCases = listOf(existingBatchCourtCase, newBatchCourtCase))
+    webTestClient
+      .put()
+      .uri("/court-case/batch")
+      .bodyValue(batchCourtCases)
+      .headers {
+        it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+        it.contentType = MediaType.APPLICATION_JSON
+      }
+      .exchange()
+      .expectStatus()
+      .isOk
+    webTestClient
+      .get()
+      .uri {
+        it.path("/court-case/paged/search")
+          .queryParam("prisonerId", existingCourtCase.prisonerId)
+          .build()
+      }
+      .headers {
+        it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+      }
+      .exchange()
+      .expectStatus()
+      .isOk
+      .expectBody()
+      .jsonPath("$.content[?(@.courtCaseUuid == '$existingCourtCaseUuid')].latestCourtAppearance.charges[?(@.chargeUuid == '${existingCharge.chargeUuid}')].outcome.outcomeUuid")
+      .isEqualTo(appealCharge.outcomeUuid.toString())
+      .jsonPath("$.content[?(@.courtCaseUuid == '${newBatchCourtCase.courtCaseUuid}')]")
+      .exists()
+      .jsonPath("$.content[?(@.courtCaseUuid == '${newBatchCourtCase.courtCaseUuid}')].latestCourtAppearance.appearanceUuid")
+      .isEqualTo(remandCourtAppearance.appearanceUuid.toString())
+  }
+
+  @Test
+  fun `cannot edit prisoner id of a court case`() {
+    val (existingCourtCaseUuid, existingCourtCase) = createCourtCase()
+    val existingBatchCourtCase = DpsDataCreator.batchUpsertCourtCase(prisonerId = "ADIFFERENTPRISONERID", prisonId = existingCourtCase.prisonId, courtCaseUuid = existingCourtCaseUuid)
+    val batchCourtCases = DpsDataCreator.batchUpsertCourtCases(courtCases = listOf(existingBatchCourtCase))
+    webTestClient
+      .put()
+      .uri("/court-case/batch")
+      .bodyValue(batchCourtCases)
+      .headers {
+        it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+        it.contentType = MediaType.APPLICATION_JSON
+      }
+      .exchange()
+      .expectStatus()
+      .isBadRequest
+  }
+
+  @Test
+  fun `no token results in unauthorized`() {
+    val batchCourtCases = DpsDataCreator.batchUpsertCourtCases()
+    webTestClient
+      .put()
+      .uri("/court-case/batch")
+      .bodyValue(batchCourtCases)
+      .headers {
+        it.contentType = MediaType.APPLICATION_JSON
+      }
+      .exchange()
+      .expectStatus()
+      .isUnauthorized
+  }
+
+  @Test
+  fun `token with incorrect role is forbidden`() {
+    val batchCourtCases = DpsDataCreator.batchUpsertCourtCases()
+    webTestClient
+      .put()
+      .uri("/court-case/batch")
+      .bodyValue(batchCourtCases)
+      .headers {
+        it.authToken(roles = listOf("ROLE_OTHER_FUNCTION"))
+        it.contentType = MediaType.APPLICATION_JSON
+      }
+      .exchange()
+      .expectStatus()
+      .isForbidden
+  }
+}

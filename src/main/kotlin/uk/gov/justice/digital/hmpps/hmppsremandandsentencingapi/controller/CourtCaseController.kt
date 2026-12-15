@@ -27,6 +27,7 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.C
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.LatestOffenceDate
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.SentencedCharges
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.UpdateCourtCaseStatus
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCases
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.paged.SearchCourtCasesPage
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.recall.RecallableCourtCasesResponse
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.unconfirmedsentencefix.UnconfirmedCourtCases
@@ -35,6 +36,7 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.PagedCo
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.controller.dto.CourtCaseLegacyData
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.controller.dto.RefreshCaseReferences
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.CourtCaseData
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.CourtCaseService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.DpsDomainEventService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.HmctsCourtDataOverrideService
@@ -74,7 +76,7 @@ class CourtCaseController(
     val (courtCase, eventsToEmit, documentUpdates) = courtCaseService.createCourtCase(createCourtCase)
     dpsDomainEventService.emitEvents(eventsToEmit)
     uploadedDocumentService.updateDocumentMetadata(documentUpdates)
-    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(courtCase.caseUniqueIdentifier, courtCase.prisonerId)
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(CourtCaseData(courtCase.caseUniqueIdentifier, courtCase.prisonerId))
     return CreateCourtCaseResponse.from(courtCase.caseUniqueIdentifier, createCourtCase)
   }
 
@@ -96,7 +98,7 @@ class CourtCaseController(
     val (courtCase, eventsToEmit, documentUpdates) = courtCaseService.putCourtCase(createCourtCase, courtCaseUuid)
     dpsDomainEventService.emitEvents(eventsToEmit)
     uploadedDocumentService.updateDocumentMetadata(documentUpdates)
-    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(courtCase.caseUniqueIdentifier, courtCase.prisonerId)
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(CourtCaseData(courtCase.caseUniqueIdentifier, courtCase.prisonerId))
     return CreateCourtCaseResponse.from(courtCaseUuid, createCourtCase)
   }
 
@@ -323,4 +325,25 @@ class CourtCaseController(
     ],
   )
   fun hasSentenceVariedChargeOutcome(@PathVariable courtCaseUuid: String, @PathVariable chargeUuid: String): Boolean = courtCaseService.hasSentenceVariedChargeOutcome(courtCaseUuid, chargeUuid)
+
+  @PutMapping("/court-case/batch")
+  @PreAuthorize("hasAnyRole('ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI')")
+  @Operation(
+    summary = "Upsert court cases",
+    description = "This endpoint will upsert multiple court cases at once. If the court case already exists it will create the appearances that are within the appearances field and keep all the existing court appearances that are already in the court case",
+  )
+  @ApiResponses(
+    value = [
+      ApiResponse(responseCode = "200", description = "Returns court case UUID"),
+      ApiResponse(responseCode = "401", description = "Unauthorised, requires a valid Oauth2 token"),
+      ApiResponse(responseCode = "403", description = "Forbidden, requires an appropriate role"),
+    ],
+  )
+  @ResponseStatus(HttpStatus.OK)
+  fun batchCreateCourtCases(@RequestBody batchUpsertCourtCases: BatchUpsertCourtCases) {
+    val courtCaseRecords = courtCaseService.batchUpsertCourtCases(batchUpsertCourtCases)
+    dpsDomainEventService.emitEvents(courtCaseRecords.flatMap { it.eventsToEmit }.toSet())
+    uploadedDocumentService.updateDocumentMetadata(courtCaseRecords.flatMap { it.documentUpdates })
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCases(courtCaseRecords.map { CourtCaseData(it.record.caseUniqueIdentifier, it.record.prisonerId) })
+  }
 }
