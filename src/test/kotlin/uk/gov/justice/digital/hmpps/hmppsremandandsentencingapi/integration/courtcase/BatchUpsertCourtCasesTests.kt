@@ -1,7 +1,10 @@
 package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.courtcase
 
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.assertj.core.api.Assertions
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.domain.event.HmppsMessage
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.DpsDataCreator
 import java.time.LocalDate
@@ -16,7 +19,7 @@ class BatchUpsertCourtCasesTests : IntegrationTestBase() {
     val existingCharge = existingCourtCase.appearances.first().charges.first()
     val appealCharge = existingCharge.copy(sentence = null, outcomeUuid = UUID.fromString("019daf9f-942d-7be3-b3f0-f4620bb7a8c8"))
     val appealCourtAppearance = DpsDataCreator.dpsCreateCourtAppearance(outcomeUuid = UUID.fromString("019daf9f-942d-72fe-bc0a-2d504d86a942"), nextCourtAppearance = null, charges = listOf(appealCharge))
-    val remandCourtAppearance = DpsDataCreator.dpsCreateNonSentencedCourtAppearance()
+    val remandCourtAppearance = DpsDataCreator.dpsCreateNonSentencedCourtAppearance(nextCourtAppearance = null)
     val existingBatchCourtCase = DpsDataCreator.batchUpsertCourtCase(prisonerId = existingCourtCase.prisonerId, prisonId = existingCourtCase.prisonId, courtCaseUuid = existingCourtCaseUuid, appearances = listOf(appealCourtAppearance))
     val newBatchCourtCase = DpsDataCreator.batchUpsertCourtCase(prisonerId = existingCourtCase.prisonerId, prisonId = existingCourtCase.prisonId, appearances = listOf(remandCourtAppearance))
     val batchCourtCases = DpsDataCreator.batchUpsertCourtCases(courtCases = listOf(existingBatchCourtCase, newBatchCourtCase))
@@ -31,6 +34,13 @@ class BatchUpsertCourtCasesTests : IntegrationTestBase() {
       .exchange()
       .expectStatus()
       .isOk
+
+    val messages = getMessages(8)
+    Assertions.assertThat(messages).allMatch { it.additionalInformation.get("source").asText() == "DPS" }
+
+    assertEventsEmitted(messages, existingCourtCaseUuid, appealCourtAppearance.appearanceUuid.toString(), "court-case.updated")
+    assertEventsEmitted(messages, newBatchCourtCase.courtCaseUuid, remandCourtAppearance.appearanceUuid.toString(), "court-case.inserted")
+
     webTestClient
       .get()
       .uri {
@@ -51,6 +61,11 @@ class BatchUpsertCourtCasesTests : IntegrationTestBase() {
       .exists()
       .jsonPath("$.content[?(@.courtCaseUuid == '${newBatchCourtCase.courtCaseUuid}')].latestCourtAppearance.appearanceUuid")
       .isEqualTo(remandCourtAppearance.appearanceUuid.toString())
+  }
+
+  private fun assertEventsEmitted(messages: List<HmppsMessage<ObjectNode>>, courtCaseUuid: String, courtAppearanceUuid: String, courtCaseEventType: String) {
+    Assertions.assertThat(messages).anyMatch { message -> message.eventType == courtCaseEventType && message.additionalInformation.get("courtCaseId").asText() == courtCaseUuid }
+    Assertions.assertThat(messages).anyMatch { message -> message.eventType == "court-appearance.inserted" && message.additionalInformation.get("courtCaseId").asText() == courtCaseUuid && message.additionalInformation.get("courtAppearanceId").asText() == courtAppearanceUuid }
   }
 
   @Test
