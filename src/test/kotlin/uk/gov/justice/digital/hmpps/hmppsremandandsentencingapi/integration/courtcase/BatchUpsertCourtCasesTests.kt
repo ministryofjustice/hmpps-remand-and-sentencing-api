@@ -33,7 +33,7 @@ class BatchUpsertCourtCasesTests : IntegrationTestBase() {
       }
       .exchange()
       .expectStatus()
-      .isOk
+      .isNoContent
 
     val messages = getMessages(8)
     Assertions.assertThat(messages).allMatch { it.additionalInformation.get("source").asText() == "DPS" }

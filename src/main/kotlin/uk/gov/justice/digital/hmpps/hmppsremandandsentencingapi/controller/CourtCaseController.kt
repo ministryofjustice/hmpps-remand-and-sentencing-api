@@ -334,12 +334,12 @@ class CourtCaseController(
   )
   @ApiResponses(
     value = [
-      ApiResponse(responseCode = "200", description = "Returns court case UUID"),
+      ApiResponse(responseCode = "201"),
       ApiResponse(responseCode = "401", description = "Unauthorised, requires a valid Oauth2 token"),
       ApiResponse(responseCode = "403", description = "Forbidden, requires an appropriate role"),
     ],
   )
-  @ResponseStatus(HttpStatus.OK)
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   fun batchCreateCourtCases(@RequestBody batchUpsertCourtCases: BatchUpsertCourtCases) {
     val courtCaseRecords = courtCaseService.batchUpsertCourtCases(batchUpsertCourtCases)
     dpsDomainEventService.emitEvents(courtCaseRecords.flatMap { it.eventsToEmit }.toSet())
