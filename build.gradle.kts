@@ -63,6 +63,12 @@ dependencies {
   }
 }
 
+// Override Spring Boot managed versions to pick up CVE fixes
+// Remove when the Spring Boot BOM catches up
+extra["jackson-2-bom.version"] = "2.21.10"
+extra["jackson-bom.version"] = "3.1.10"
+extra["opentelemetry.version"] = "1.67.0"
+
 kotlin {
   jvmToolchain(25)
 }
