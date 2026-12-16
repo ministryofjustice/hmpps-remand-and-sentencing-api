@@ -1,5 +1,5 @@
 plugins {
-  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.4"
+  id("uk.gov.justice.hmpps.gradle-spring-boot") version "11.1.5"
   kotlin("plugin.spring") version "2.4.21"
   kotlin("plugin.jpa") version "2.4.21"
 }
@@ -62,12 +62,6 @@ dependencies {
     exclude(group = "io.swagger.parser.v3", module = "swagger-parser-v2-converter")
   }
 }
-
-// Override Spring Boot managed versions to pick up CVE fixes
-// Remove when the Spring Boot BOM catches up
-extra["jackson-2-bom.version"] = "2.21.10"
-extra["jackson-bom.version"] = "3.1.10"
-extra["opentelemetry.version"] = "1.67.0"
 
 kotlin {
   jvmToolchain(25)
