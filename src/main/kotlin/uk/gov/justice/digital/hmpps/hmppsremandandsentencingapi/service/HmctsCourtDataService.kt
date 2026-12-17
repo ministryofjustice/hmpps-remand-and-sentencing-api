@@ -282,8 +282,11 @@ class HmctsCourtDataService(
       return false
     }
 
-    // Special case where structured data has the same start date and end date, but only one data present in wording.
+    // Special cases where one data set has the same start date and end date, but only one data present in other.
     if (charge.startDate == charge.endDate && charge.startDate == wordingOffenceDates.startDate && wordingOffenceDates.endDate == null) {
+      return false
+    }
+    if (wordingOffenceDates.startDate == wordingOffenceDates.endDate && wordingOffenceDates.startDate == charge.startDate && charge.endDate == null) {
       return false
     }
 
