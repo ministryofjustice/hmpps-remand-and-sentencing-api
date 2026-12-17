@@ -5,17 +5,19 @@ import org.springframework.transaction.annotation.Transactional
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.CourtDataIngestionApiClient
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourtHearing
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.config.FeaturesConfig
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CourtCase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.ExistingCaseReferenceAndId
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.HmctsAutopopulateFeature
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.HmctsAutopopulateFeatureType
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.HmctsHearingAutopopulateEligibility
-import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.CourtAppearanceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.repository.CourtCaseRepository
+import java.time.LocalDate
 import java.util.UUID
 
 @Component
 class HmctsHearingAutopopulateEligibilityService(
   val courtDataIngestionApi: CourtDataIngestionApiClient,
+  val courtCaseService: CourtCaseService,
   val courtCaseRepository: CourtCaseRepository,
   val featuresConfig: FeaturesConfig,
 ) {
@@ -28,16 +30,13 @@ class HmctsHearingAutopopulateEligibilityService(
   @Transactional(readOnly = true)
   fun isHmctsHearingEligibleForAutopopulate(hearing: HmctsCourtHearing, prisonerNumber: String): HmctsHearingAutopopulateEligibility {
     val hasWarrantAndPcr = hearing.documents.any { it.isWarrant() } && hearing.documents.any { it.isPcr() }
-    val anyRemandWarrant = hearing.documents.any { it.isRemandWarrant() }
-    val anySentencingWarrant = hearing.documents.any { it.isSentenceWarrant() }
-    val isSupportedDocuments = hasWarrantAndPcr && !(anyRemandWarrant && anySentencingWarrant)
 
-    val cases = hearing.caseReferences.map { courtCaseRepository.findCourtCasesByPrisonerAndCourtCaseReference(prisonerNumber, "%$it%").maxByOrNull { it.appearances.maxOf { it.appearanceDate } } }
-    val caseIdentifiers = cases.filter { it?.latestCourtAppearance?.courtCaseReference != null }.map { ExistingCaseReferenceAndId(it!!.latestCourtAppearance!!.courtCaseReference!!, it.caseUniqueIdentifier) }
-    val case = cases.firstOrNull()
-    val rasHearing = case?.appearances?.filter { it.statusId == CourtAppearanceEntityStatus.ACTIVE }?.find { it.appearanceDate == hearing.hearingDate }
+    val cases = hearing.caseReferences.mapNotNull { courtCaseRepository.findCourtCasesByPrisonerAndCourtCaseReference(prisonerNumber, "%$it%").maxByOrNull { it.appearances.maxOf { it.appearanceDate } } }
+    val casesWithHearings = cases.mapNotNull { courtCaseService.getCourtCaseByUuid(it.caseUniqueIdentifier)?.record }
+    var caseIdentifiers = casesWithHearings.filter { it.latestAppearance?.courtCaseReference != null }.map { ExistingCaseReferenceAndId(it.latestAppearance!!.courtCaseReference!!, it.courtCaseUuid) }
+    val anyHearingOnSameDate = casesWithHearings.any { case -> case.appearances.any { it.appearanceDate == hearing.hearingDate } }
 
-    if (!isSupportedDocuments) {
+    if (!hasWarrantAndPcr) {
       return HmctsHearingAutopopulateEligibility(
         prisonerNumber = prisonerNumber,
         hearingId = hearing.hearingId,
@@ -47,6 +46,19 @@ class HmctsHearingAutopopulateEligibilityService(
         hasWarrantAndPcr = false,
       )
     }
+
+    val anyRemandWarrant = hearing.documents.any { it.isRemandWarrant() }
+    val anySentencingWarrant = hearing.documents.any { it.isSentenceWarrant() }
+    val mixedWarrants = anyRemandWarrant && anySentencingWarrant
+    if (mixedWarrants) {
+      return HmctsHearingAutopopulateEligibility(
+        prisonerNumber = prisonerNumber,
+        hearingId = hearing.hearingId,
+        cases = caseIdentifiers,
+        listOf(HmctsAutopopulateFeature(HmctsAutopopulateFeatureType.MIXED_WARRANTS, false)),
+      )
+    }
+
     if (hearing.caseReferences.size > 1) {
       return HmctsHearingAutopopulateEligibility(
         prisonerNumber = prisonerNumber,
@@ -56,7 +68,7 @@ class HmctsHearingAutopopulateEligibilityService(
       )
     }
 
-    if (rasHearing != null) {
+    if (anyHearingOnSameDate) {
       return HmctsHearingAutopopulateEligibility(
         prisonerNumber = prisonerNumber,
         hearingId = hearing.hearingId,
@@ -68,36 +80,43 @@ class HmctsHearingAutopopulateEligibilityService(
 
     val features = mutableListOf<HmctsAutopopulateFeature>()
 
-    val newCourtCase = case == null
-
-    if (newCourtCase) {
-      if (hearing.isRemandHearing()) {
-        features.add(HmctsAutopopulateFeature(HmctsAutopopulateFeatureType.REMAND_WARRANT, true))
-      } else if (hearing.isSentenceHearing()) {
-        features.add(
-          HmctsAutopopulateFeature(
-            HmctsAutopopulateFeatureType.SENTENCING_WARRANT,
-            featuresConfig.hmctsWarrantThingToDo.sentencingEnabled,
-          ),
+    if (hearing.isRemandHearing()) {
+      features.add(HmctsAutopopulateFeature(HmctsAutopopulateFeatureType.REMAND_WARRANT, true))
+    } else if (hearing.isSentenceHearing()) {
+      features.add(
+        HmctsAutopopulateFeature(
+          HmctsAutopopulateFeatureType.SENTENCING_WARRANT,
+          featuresConfig.hmctsWarrantThingToDo.sentencingEnabled,
+        ),
+      )
+    }
+    if (casesWithHearings.isNotEmpty()) {
+      val hearingCharges = hearing.charges.map {
+        ChargeIdentifier(
+          it.code,
+          it.startDate,
+          it.endDate,
         )
       }
-    } else {
-      if (hearing.isRemandHearing()) {
+      val caseWithMatchingCharges = casesWithHearings.find { findMatchingCharges(hearingCharges, it) }
+      if (caseWithMatchingCharges != null) {
+        caseIdentifiers = caseIdentifiers.filter { it.caseUniqueIdentifier == caseWithMatchingCharges.courtCaseUuid }
         features.add(
           HmctsAutopopulateFeature(
-            HmctsAutopopulateFeatureType.NEW_REMAND_APPEARANCE_ON_EXISTING_CASE,
-            featuresConfig.hmctsWarrantThingToDo.repeatRemandHearingEnabled,
+            HmctsAutopopulateFeatureType.EXISTING_CASE_MATCHING_CHARGES,
+            if (hearing.isRemandHearing()) featuresConfig.hmctsWarrantThingToDo.repeatRemandHearingEnabled else false,
           ),
         )
-      } else if (hearing.isSentenceHearing()) {
+      } else {
         features.add(
           HmctsAutopopulateFeature(
-            HmctsAutopopulateFeatureType.NEW_SENTENCING_APPEARANCE_ON_EXISTING_CASE,
-            false,
+            HmctsAutopopulateFeatureType.EXISTING_CASE_DIFFERENT_CHARGES,
+            if (hearing.isRemandHearing()) featuresConfig.hmctsWarrantThingToDo.repeatRemandHearingEnabled else false,
           ),
         )
       }
     }
+
     return HmctsHearingAutopopulateEligibility(
       prisonerNumber = prisonerNumber,
       hearingId = hearing.hearingId,
@@ -105,9 +124,31 @@ class HmctsHearingAutopopulateEligibilityService(
       features,
     )
   }
+
+  private fun findMatchingCharges(
+    hearingCharges: List<ChargeIdentifier>,
+    case: CourtCase,
+  ): Boolean {
+    val existingCharges = case.latestAppearance?.charges?.map {
+      ChargeIdentifier(
+        it.offenceCode,
+        it.offenceStartDate ?: LocalDate.MIN,
+        it.offenceEndDate,
+      )
+    } ?: emptyList()
+
+    return hearingCharges.groupingBy { it }.eachCount() ==
+      existingCharges.groupingBy { it }.eachCount()
+  }
 }
 
 data class HmctsHearingIdPair(
   val prisonerNumber: String,
   val hearingId: UUID,
+)
+
+data class ChargeIdentifier(
+  val offenceCode: String,
+  val startDate: LocalDate,
+  val endDate: LocalDate?,
 )
