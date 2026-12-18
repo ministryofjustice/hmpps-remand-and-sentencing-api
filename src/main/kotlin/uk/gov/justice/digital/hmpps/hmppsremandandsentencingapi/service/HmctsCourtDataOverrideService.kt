@@ -224,11 +224,13 @@ class HmctsCourtDataOverrideService(
       storedAggravatingFactors,
     )
 
-    compareField(
-      "charges.sentence.chargeNumber",
-      hmctsCharge.sentence?.chargeNumber,
-      storedCharge.sentence?.chargeNumber,
-    )
+    if (!(hmctsCharge.sentence?.chargeNumber == "-1" && storedCharge.sentence?.chargeNumber == "-1")) {
+      compareField(
+        "charges.sentence.chargeNumber",
+        hmctsCharge.sentence?.chargeNumber?.takeUnless { it == "-1" },
+        storedCharge.sentence?.chargeNumber,
+      )
+    }
 
     val hmctsPeriodLengths =
       hmctsCharge.sentence?.periodLengths
@@ -306,35 +308,43 @@ private fun compareNextCourtHearing(
     }
   }
 
-  compareField(
-    "nextCourtAppearance.courtCode",
-    hmctsAppearance.nextCourtAppearance?.courtCode,
-    storedAppearance.nextCourtAppearance?.courtCode,
-  )
+  if (hmctsAppearance.nextCourtAppearance == HmctsCourtDataService.blankNextCourtAppearance()) {
+    compareField(
+      "nextCourtAppearance",
+      null,
+      storedAppearance.nextCourtAppearance,
+    )
+  } else {
+    compareField(
+      "nextCourtAppearance.courtCode",
+      hmctsAppearance.nextCourtAppearance?.courtCode,
+      storedAppearance.nextCourtAppearance?.courtCode,
+    )
 
-  compareField(
-    "nextCourtAppearance.appearanceDate",
-    hmctsAppearance.nextCourtAppearance?.appearanceDate,
-    storedAppearance.nextCourtAppearance?.appearanceDate,
-  )
+    compareField(
+      "nextCourtAppearance.appearanceDate",
+      hmctsAppearance.nextCourtAppearance?.appearanceDate,
+      storedAppearance.nextCourtAppearance?.appearanceDate,
+    )
 
-  compareField(
-    "nextCourtAppearance.appearanceTime",
-    hmctsAppearance.nextCourtAppearance?.appearanceTime,
-    storedAppearance.nextCourtAppearance?.appearanceTime,
-  )
+    compareField(
+      "nextCourtAppearance.appearanceTime",
+      hmctsAppearance.nextCourtAppearance?.appearanceTime,
+      storedAppearance.nextCourtAppearance?.appearanceTime,
+    )
 
-  val hmctsNextAppearanceType =
-    hmctsAppearance.nextCourtAppearance
-      ?.appearanceType
-      ?.appearanceTypeUuid
-      ?.takeUnless { it == Constants.nilUUID }
+    val hmctsNextAppearanceType =
+      hmctsAppearance.nextCourtAppearance
+        ?.appearanceType
+        ?.appearanceTypeUuid
+        ?.takeUnless { it == Constants.nilUUID }
 
-  compareField(
-    "nextCourtAppearance.appearanceType.appearanceTypeUuid",
-    hmctsNextAppearanceType,
-    storedAppearance.nextCourtAppearance?.appearanceType?.appearanceTypeUuid,
-  )
+    compareField(
+      "nextCourtAppearance.appearanceType.appearanceTypeUuid",
+      hmctsNextAppearanceType,
+      storedAppearance.nextCourtAppearance?.appearanceType?.appearanceTypeUuid,
+    )
+  }
 
   return overrides
 }
