@@ -1,6 +1,6 @@
 package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.document.pdf
 
-import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.interactive.digitalsignature.PDSignature
 import org.apache.pdfbox.pdmodel.interactive.digitalsignature.SignatureOptions
 import org.bouncycastle.asn1.ASN1EncodableVector
@@ -38,7 +38,7 @@ class PdfDigitalSignatureWriter(
       return unsignedPdf
     }
 
-    PDDocument.load(unsignedPdf).use { doc ->
+    Loader.loadPDF(unsignedPdf).use { doc ->
       doc.documentInformation.apply {
         producer = "Ministry of Justice: HMPPS Digital Signature"
         cosObject.isNeedToBeUpdated = true

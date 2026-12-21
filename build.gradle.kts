@@ -31,10 +31,7 @@ dependencies {
   implementation("com.github.jknack:handlebars:4.5.8")
   implementation("org.jsoup:jsoup:1.24.1")
 
-  implementation("com.openhtmltopdf:openhtmltopdf-pdfbox:1.0.10")
-  // CVE-2026-33929: override transitive 2.0.24 versions from openhtmltopdf-pdfbox:1.0.10
-  implementation("org.apache.pdfbox:pdfbox:2.0.37")
-  implementation("org.apache.pdfbox:xmpbox:3.0.8")
+  implementation("io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.2.9")
 
   implementation("org.bouncycastle:bcprov-jdk18on:1.87")
   implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
