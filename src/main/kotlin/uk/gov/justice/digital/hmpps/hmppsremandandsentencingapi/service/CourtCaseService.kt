@@ -8,9 +8,11 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.C
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CourtCase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CourtCaseCountNumbers
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CourtCases
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CreateCourtAppearance
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CreateCourtCase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.SentencedCharges
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.UpdateCourtCaseStatus
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCases
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.paged.PagedCourtCase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.paged.SearchCourtCasesPage
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.person.PeopleStatus
@@ -53,21 +55,9 @@ class CourtCaseService(
 
   @Transactional
   fun putCourtCase(createCourtCase: CreateCourtCase, caseUniqueIdentifier: String): RecordResponseWithDocumentUpdates<CourtCaseEntity> {
-    var eventType = EventType.COURT_CASE_UPDATED
-    val courtCase = courtCaseRepository.findByCaseUniqueIdentifier(caseUniqueIdentifier) ?: courtCaseRepository.save(
-      CourtCaseEntity.from(createCourtCase, serviceUserService.getUsername(), caseUniqueIdentifier),
-    ).also { eventType = EventType.COURT_CASE_INSERTED }
-    if (createCourtCase.prisonerId != courtCase.prisonerId) {
-      throw ImmutableCourtCaseException("Cannot change prisoner id in a court case")
-    }
-    val (savedCourtCase, eventsToEmit, documentUpdates) = saveCourtCaseAppearances(courtCase, createCourtCase)
-    eventsToEmit.add(
-      EventMetadataCreator.courtCaseEventMetadata(
-        savedCourtCase.prisonerId,
-        savedCourtCase.caseUniqueIdentifier,
-        eventType,
-      ),
-    )
+    val (courtCase, eventsToEmit) = upsertCourtCase(CourtCaseEntity.from(createCourtCase, serviceUserService.getUsername(), caseUniqueIdentifier), createCourtCase.prisonerId)
+    val (savedCourtCase, appearanceEventsToEmit, documentUpdates) = saveCourtCaseAppearances(courtCase, createCourtCase)
+    eventsToEmit.addAll(appearanceEventsToEmit)
     courtCaseReferenceService.updateCourtCaseEntity(courtCase).takeIf { it.hasUpdated }?.let {
       eventsToEmit.add(
         EventMetadataCreator.courtCaseEventMetadata(it.prisonerId, it.courtCaseId, EventType.LEGACY_COURT_CASE_REFERENCES_UPDATED),
@@ -78,6 +68,23 @@ class CourtCaseService(
       eventsToEmit,
       documentUpdates,
     )
+  }
+
+  private fun upsertCourtCase(courtCaseEntity: CourtCaseEntity, prisonerId: String): RecordResponse<CourtCaseEntity> {
+    val eventsToEmit = mutableSetOf<EventMetadata>()
+    var eventType = EventType.COURT_CASE_UPDATED
+    val storedCourtCase = courtCaseRepository.findByCaseUniqueIdentifier(courtCaseEntity.caseUniqueIdentifier) ?: courtCaseRepository.save(courtCaseEntity).also { eventType = EventType.COURT_CASE_INSERTED }
+    if (prisonerId != storedCourtCase.prisonerId) {
+      throw ImmutableCourtCaseException("Cannot change prisoner id in a court case")
+    }
+    eventsToEmit.add(
+      EventMetadataCreator.courtCaseEventMetadata(
+        storedCourtCase.prisonerId,
+        storedCourtCase.caseUniqueIdentifier,
+        eventType,
+      ),
+    )
+    return RecordResponse(storedCourtCase, eventsToEmit)
   }
 
   @Transactional
@@ -129,10 +136,18 @@ class CourtCaseService(
   ): RecordResponseWithDocumentUpdates<CourtCaseEntity> {
     val toDeleteAppearances =
       courtCase.appearances.filter { existingCourtAppearance -> createCourtCase.appearances.none { it.appearanceUuid == existingCourtAppearance.appearanceUuid } }
-    val eventsToEmit =
-      toDeleteAppearances.flatMap { courtAppearanceService.deleteCourtAppearance(it).eventsToEmit }.toMutableSet()
+    val eventsToEmit = toDeleteAppearances.flatMap { courtAppearanceService.deleteCourtAppearance(it).eventsToEmit }.toMutableSet()
+    val upsertedCourtAppearances = upsertCourtAppearances(courtCase, createCourtCase.appearances)
+    eventsToEmit.addAll(upsertedCourtAppearances.flatMap { it.eventsToEmit })
+    return RecordResponseWithDocumentUpdates(courtCase, eventsToEmit, upsertedCourtAppearances.flatMap { it.documentUpdates })
+  }
+
+  private fun upsertCourtAppearances(
+    courtCase: CourtCaseEntity,
+    toUpsertAppearances: List<CreateCourtAppearance>,
+  ): List<RecordResponseWithDocumentUpdates<CourtAppearanceEntity>> {
     val appearanceRecords =
-      createCourtCase.appearances.map {
+      toUpsertAppearances.map {
         courtAppearanceService.createCourtAppearance(
           it,
           courtCase,
@@ -140,10 +155,9 @@ class CourtCaseService(
         )
       }
     val appearances = appearanceRecords.map { it.record }.toSet()
-    eventsToEmit.addAll(appearanceRecords.flatMap { it.eventsToEmit })
     courtCase.latestCourtAppearance = CourtAppearanceEntity.getLatestCourtAppearance(appearances)
     courtCase.appearances.addAll(appearances)
-    return RecordResponseWithDocumentUpdates(courtCase, eventsToEmit, appearanceRecords.flatMap { it.documentUpdates })
+    return appearanceRecords
   }
 
   fun handleUpdatingLatestCourtAppearanceInCourtCase(courtCase: CourtCaseEntity, courtAppearance: CourtAppearanceEntity, performedByUser: String) {
@@ -284,4 +298,17 @@ class CourtCaseService(
   }
 
   fun hasSentenceVariedChargeOutcome(courtCaseUuid: String, chargeUuid: String): Boolean = courtCaseRepository.hasChargeOutcomeOnAppeal(courtCaseUuid, UUID.fromString(chargeUuid), AppealOutcome.SENTENCE_VARIED.outcomeUuid)
+
+  @Transactional
+  fun batchUpsertCourtCases(batchUpsertCourtCases: BatchUpsertCourtCases): List<RecordResponseWithDocumentUpdates<CourtCaseEntity>> = batchUpsertCourtCases.courtCases.map { batchUpsertCourtCase ->
+    val (storedCourtCase, eventsToEmit) = upsertCourtCase(CourtCaseEntity.from(batchUpsertCourtCase, serviceUserService.getUsername()), batchUpsertCourtCase.prisonerId)
+    val upsertedCourtAppearances = upsertCourtAppearances(storedCourtCase, batchUpsertCourtCase.appearances)
+    eventsToEmit.addAll(upsertedCourtAppearances.flatMap { it.eventsToEmit })
+    courtCaseReferenceService.updateCourtCaseEntity(storedCourtCase).takeIf { it.hasUpdated }?.let {
+      eventsToEmit.add(
+        EventMetadataCreator.courtCaseEventMetadata(it.prisonerId, it.courtCaseId, EventType.LEGACY_COURT_CASE_REFERENCES_UPDATED),
+      )
+    }
+    RecordResponseWithDocumentUpdates(storedCourtCase, eventsToEmit, upsertedCourtAppearances.flatMap { it.documentUpdates })
+  }
 }
