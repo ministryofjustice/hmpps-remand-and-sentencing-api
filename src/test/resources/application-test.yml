@@ -1,6 +1,8 @@
 server:
   shutdown: immediate
 
+hmpps.test.jwt-helper-enabled: false
+
 management.endpoint:
   health.cache.time-to-live: 0
   info.cache.time-to-live: 0
@@ -101,5 +103,3 @@ features:
     repeatRemandHearingEnabled: true
     sentencingEnabled: true
     multipleNotificationsEnabled: true
-  appearanceSchedulesEvents:
-    enabled: true

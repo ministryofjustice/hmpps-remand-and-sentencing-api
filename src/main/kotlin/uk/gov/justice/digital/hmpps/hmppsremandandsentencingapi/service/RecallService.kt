@@ -521,6 +521,13 @@ class RecallService(
     if (recallType == RecallType.FTR_56 && sentenceHasCjaCategory1991(sentence)) {
       return IsRecallPossible.RECALL_TYPE_AND_SENTENCE_MAPPING_NOT_POSSIBLE
     }
+    if (isSchedule20B(sentence)) {
+      return if (recallType == RecallType.LR) {
+        IsRecallPossible.YES
+      } else {
+        IsRecallPossible.RECALL_TYPE_AND_SENTENCE_MAPPING_NOT_POSSIBLE
+      }
+    }
     if (sentence.sentenceType == null) {
       return isRecallPossibleUsingLegacySentenceCalcType(sentence.legacyData?.sentenceCalcType, recallType)
     }
@@ -617,15 +624,19 @@ class RecallService(
         val firstDayInCustody = activeAppearances
           .minOfOrNull { it.appearanceDate }
 
-        val firstSentencingAppearance = activeAppearances
-          .firstOrNull { appearance -> appearance.warrantType == "SENTENCING" }
-          ?: return@mapNotNull null
-
         val activeAndInactiveSentencesWithAppearances = activeAppearances.flatMap { appearance ->
           appearance.appearanceCharges
             .filter { it.charge?.statusId == ChargeEntityStatus.ACTIVE && it.charge?.getLiveSentence() != null }
             .map { it.charge!!.getLiveSentence()!! to appearance }
         }
+
+        if (activeAndInactiveSentencesWithAppearances.isEmpty()) {
+          return@mapNotNull null
+        }
+
+        val firstAppearanceWithSentences = activeAndInactiveSentencesWithAppearances
+          .minBy { (_, appearance) -> appearance.appearanceDate }
+          .second
 
         RecallableCourtCase(
           courtCaseUuid = courtCase.caseUniqueIdentifier,
@@ -634,11 +645,6 @@ class RecallService(
           status = courtCase.statusId,
           isSentenced = activeAndInactiveSentencesWithAppearances.isNotEmpty(),
           sentences = activeAndInactiveSentencesWithAppearances.map { (sentence, appearance) ->
-            val sentenceAppearance = if (appearance.warrantType == "SENTENCING") {
-              appearance
-            } else {
-              firstSentencingAppearance
-            }
             RecallableCourtCaseSentence(
               sentenceUuid = sentence.sentenceUuid,
               offenceCode = sentence.charge.offenceCode,
@@ -674,7 +680,7 @@ class RecallService(
               aggravatingFactors = sentence.charge.chargeAggravatingFactors
                 .map { caf -> AggravatingFactor.from(caf.aggravatingFactor) },
               isRecallable = sentence.sentenceType?.isRecallable ?: true,
-              sentenceDate = sentenceAppearance.appearanceDate,
+              sentenceDate = appearance.appearanceDate,
               consecutiveToSentenceUuid = sentence.consecutiveTo?.sentenceUuid,
               createdAt = sentence.legacyData?.postedDate
                 ?.let { minOf(LocalDateTime.parse(it), sentence.createdAt.toLocalDateTime()) }
@@ -683,7 +689,7 @@ class RecallService(
               value = sentence.charge.value,
             )
           },
-          appearanceDate = firstSentencingAppearance.appearanceDate,
+          appearanceDate = firstAppearanceWithSentences.appearanceDate,
           firstDayInCustody = firstDayInCustody,
         )
       }
@@ -826,6 +832,8 @@ class RecallService(
 
   private fun sentenceHasCjaCategory1991(sentence: SentenceEntity): Boolean = sentenceCjaCategory(sentence) == CJA_CODE_1991
 
+  private fun isSchedule20B(sentence: SentenceEntity): Boolean = sentence.sentenceType?.sentenceTypeUuid in schedule20bSentenceTypeUuids
+
   private fun sentenceCjaCategory(sentence: SentenceEntity): String? {
     val sentenceType = sentence.sentenceType
     return when {
@@ -843,6 +851,11 @@ class RecallService(
 
   companion object {
     private const val CJA_CODE_1991 = "1991"
+
+    private val schedule20bSentenceTypeUuids = setOf(
+      UUID.fromString("01a1ee53-dbb4-770e-9815-6e93c32ae47d"),
+      UUID.fromString("75d642f1-a1ed-4dab-a630-ccecd7de93c7"),
+    )
 
     val unknownPreRecallSentenceTypes = listOf(
       "CUR",

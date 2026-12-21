@@ -16,7 +16,8 @@ uploaded_document,
 court_case_history,
 immigration_detention,
 recall_sentence_history,
-recall_history
+recall_history,
+hmcts_data_override
  RESTART IDENTITY CASCADE;
 
 DELETE FROM charge_outcome where nomis_code in ('1', '56', '99');

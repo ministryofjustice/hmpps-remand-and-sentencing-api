@@ -1,6 +1,6 @@
-package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service
+package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser
 
-class HmctsWordingParser(
+class HmctsSuspendedSentenceOffenceCodeWordingParser(
   val wording: String,
 ) {
 

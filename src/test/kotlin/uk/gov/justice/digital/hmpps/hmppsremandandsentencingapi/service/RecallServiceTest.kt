@@ -79,99 +79,6 @@ class RecallServiceTest {
     fixManyChargesToSentenceService,
   )
 
-  private fun createCourtCaseWithSentences(
-    sentences: List<SentenceEntity>,
-  ): CourtCaseEntity {
-    val courtCase = CourtCaseEntity(
-      prisonerId = DpsDataCreator.DEFAULT_PRISONER_ID,
-      caseUniqueIdentifier = UUID.randomUUID().toString(),
-      statusId = CourtCaseEntityStatus.ACTIVE,
-      createdBy = "test-user",
-    )
-
-    val appearance = CourtAppearanceEntity(
-      appearanceUuid = UUID.randomUUID(),
-      appearanceOutcome = null,
-      courtCase = courtCase,
-      courtCode = "MDSTCC",
-      courtCaseReference = null,
-      appearanceDate = LocalDate.of(2026, 1, 1),
-      statusId = CourtAppearanceEntityStatus.ACTIVE,
-      createdBy = "test-user",
-      createdPrison = "TEST",
-      warrantType = "SENTENCING",
-      nextCourtAppearance = null,
-      overallConvictionDate = null,
-    )
-
-    appearance.appearanceCharges.addAll(
-      sentences.map {
-        AppearanceChargeEntity(
-          courtAppearanceEntity = appearance,
-          chargeEntity = it.charge,
-          createdBy = "test-user",
-          createdPrison = "TEST",
-        )
-      },
-    )
-
-    courtCase.appearances = setOf(appearance)
-    courtCase.latestCourtAppearance = appearance
-
-    return courtCase
-  }
-
-  private fun createRecallableSentence(
-    countNumber: String? = null,
-    lineNumber: String? = null,
-    offenceStartDate: LocalDate = LocalDate.now(),
-  ): SentenceEntity {
-    val charge = ChargeEntity(
-      chargeUuid = UUID.randomUUID(),
-      offenceCode = "TEST123",
-      statusId = ChargeEntityStatus.ACTIVE,
-      createdBy = "test-user",
-      createdPrison = "TEST",
-      offenceStartDate = offenceStartDate,
-      offenceEndDate = null,
-      chargeOutcome = null,
-      supersedingCharge = null,
-      findingOfDomesticAbuse = null,
-      legacyData = ChargeLegacyData(
-        postedDate = "2024-01-01",
-        nomisOutcomeCode = "1002",
-        outcomeDescription = "Guilty",
-        outcomeDispositionCode = "C",
-        outcomeConvictionFlag = true,
-        offenceDescription = "Test offence",
-      ),
-      appearanceCharges = mutableSetOf(),
-    )
-
-    val sentence = SentenceEntity(
-      sentenceUuid = UUID.randomUUID(),
-      statusId = SentenceEntityStatus.ACTIVE,
-      createdBy = "test-user",
-      createdPrison = "TEST",
-      sentenceServeType = "FORTHWITH",
-      consecutiveTo = null,
-      supersedingSentence = null,
-      charge = charge,
-      convictionDate = LocalDate.now(),
-      legacyData = SentenceLegacyData(
-        postedDate = "2024-01-01T00:00:00",
-        bookingId = null,
-        nomisLineReference = lineNumber,
-      ),
-      fineAmount = null,
-      countNumber = countNumber,
-      sentenceType = null,
-    )
-
-    charge.sentences.add(sentence)
-    return sentence
-  }
-
   @Test
   fun `delete a dps recall checks for adjustment and deletes if found`() {
     val recallUuid = testNonLegacyRecallEntity.recallUuid
@@ -254,7 +161,7 @@ class RecallServiceTest {
       overallConvictionDate = null,
     )
 
-    courtCase.appearances = setOf(
+    courtCase.appearances = mutableSetOf(
       activeNonSentencingOne,
       activeNonSentencingTwo,
       recallSentencingAppearance,
@@ -268,6 +175,55 @@ class RecallServiceTest {
     val result = service.getRecallableCourtCases(DpsDataCreator.DEFAULT_PRISONER_ID)
 
     assertThat(result.record.cases).isEmpty()
+  }
+
+  @Test
+  fun `getRecallableCourtCases includes a sentence on an appeal appearance`() {
+    val appealDate = LocalDate.of(2024, 10, 24)
+    val courtCase = courtCaseWithSentenceOnAppearance(warrantType = "APPEAL", appearanceDate = appealDate)
+    val sentenceUuid = courtCase.appearances.single().appearanceCharges.single().charge!!.sentences.single().sentenceUuid
+
+    every {
+      courtCaseRepository.findSentencedCourtCasesByPrisonerId(DpsDataCreator.DEFAULT_PRISONER_ID)
+    } returns listOf(courtCase)
+
+    val result = service.getRecallableCourtCases(DpsDataCreator.DEFAULT_PRISONER_ID)
+
+    assertThat(result.record.cases).hasSize(1)
+    assertThat(result.record.cases.single().appearanceDate).isEqualTo(appealDate)
+    assertThat(result.record.cases.single().sentences).hasSize(1)
+    assertThat(result.record.cases.single().sentences.single().sentenceUuid).isEqualTo(sentenceUuid)
+    assertThat(result.record.cases.single().sentences.single().sentenceDate).isEqualTo(appealDate)
+  }
+
+  @Test
+  fun `getRecallableCourtCases uses the appearance the sentence is on when a sentencing appearance also exists`() {
+    val appealDate = LocalDate.of(2024, 10, 24)
+    val courtCase = courtCaseWithSentenceOnAppearance(warrantType = "APPEAL", appearanceDate = appealDate)
+    val sentencingAppearance = CourtAppearanceEntity(
+      appearanceUuid = UUID.randomUUID(),
+      appearanceOutcome = null,
+      courtCase = courtCase,
+      courtCode = "MDSTCC",
+      courtCaseReference = "CASE-012",
+      appearanceDate = LocalDate.of(2024, 8, 10),
+      statusId = CourtAppearanceEntityStatus.ACTIVE,
+      createdBy = "test-user",
+      createdPrison = "TEST",
+      warrantType = "SENTENCING",
+      nextCourtAppearance = null,
+      overallConvictionDate = null,
+    )
+    courtCase.appearances = (courtCase.appearances + sentencingAppearance).toMutableSet()
+
+    every {
+      courtCaseRepository.findSentencedCourtCasesByPrisonerId(DpsDataCreator.DEFAULT_PRISONER_ID)
+    } returns listOf(courtCase)
+
+    val result = service.getRecallableCourtCases(DpsDataCreator.DEFAULT_PRISONER_ID)
+
+    assertThat(result.record.cases.single().appearanceDate).isEqualTo(appealDate)
+    assertThat(result.record.cases.single().sentences.single().sentenceDate).isEqualTo(appealDate)
   }
 
   @Test
@@ -878,6 +834,45 @@ class RecallServiceTest {
       assertThat(result.isRecallPossible).isEqualTo(IsRecallPossible.YES)
     }
 
+    @Nested
+    inner class Schedule20BTests {
+      @Test
+      fun `a standard recall is allowed for a schedule 20b sentence`() {
+        val sentence = createRecallableSentence().apply {
+          sentenceType = schedule20bSentenceType("01a1ee53-dbb4-770e-9815-6e93c32ae47d")
+        }
+
+        every { sentenceRepository.findBySentenceUuidInAndStatusIdNot(any(), any()) } returns listOf(sentence)
+
+        val result = service.isRecallPossible(
+          IsRecallPossibleRequest(
+            sentenceIds = listOf(sentence.sentenceUuid),
+            recallType = RecallType.LR,
+          ),
+        )
+
+        assertThat(result.isRecallPossible).isEqualTo(IsRecallPossible.YES)
+      }
+
+      @Test
+      fun `a recall that is not standard is blocked for a schedule 20b sentence`() {
+        val sentence = createRecallableSentence().apply {
+          sentenceType = schedule20bSentenceType("75d642f1-a1ed-4dab-a630-ccecd7de93c7")
+        }
+
+        every { sentenceRepository.findBySentenceUuidInAndStatusIdNot(any(), any()) } returns listOf(sentence)
+
+        val result = service.isRecallPossible(
+          IsRecallPossibleRequest(
+            sentenceIds = listOf(sentence.sentenceUuid),
+            recallType = FTR_14,
+          ),
+        )
+
+        assertThat(result.isRecallPossible).isEqualTo(IsRecallPossible.RECALL_TYPE_AND_SENTENCE_MAPPING_NOT_POSSIBLE)
+      }
+    }
+
     private fun unknownPreRecallSentence(legacyCategory: String): SentenceEntity {
       val sentence = SentenceEntity(
         sentenceUuid = UUID.randomUUID(),
@@ -956,6 +951,155 @@ class RecallServiceTest {
       ),
     )
   }
+
+  private fun createCourtCaseWithSentences(
+    sentences: List<SentenceEntity>,
+  ): CourtCaseEntity {
+    val courtCase = CourtCaseEntity(
+      prisonerId = DpsDataCreator.DEFAULT_PRISONER_ID,
+      caseUniqueIdentifier = UUID.randomUUID().toString(),
+      statusId = CourtCaseEntityStatus.ACTIVE,
+      createdBy = "test-user",
+    )
+
+    val appearance = CourtAppearanceEntity(
+      appearanceUuid = UUID.randomUUID(),
+      appearanceOutcome = null,
+      courtCase = courtCase,
+      courtCode = "MDSTCC",
+      courtCaseReference = null,
+      appearanceDate = LocalDate.of(2026, 1, 1),
+      statusId = CourtAppearanceEntityStatus.ACTIVE,
+      createdBy = "test-user",
+      createdPrison = "TEST",
+      warrantType = "SENTENCING",
+      nextCourtAppearance = null,
+      overallConvictionDate = null,
+    )
+
+    appearance.appearanceCharges.addAll(
+      sentences.map {
+        AppearanceChargeEntity(
+          courtAppearanceEntity = appearance,
+          chargeEntity = it.charge,
+          createdBy = "test-user",
+          createdPrison = "TEST",
+        )
+      },
+    )
+
+    courtCase.appearances = mutableSetOf(appearance)
+    courtCase.latestCourtAppearance = appearance
+
+    return courtCase
+  }
+
+  private fun createRecallableSentence(
+    countNumber: String? = null,
+    lineNumber: String? = null,
+    offenceStartDate: LocalDate = LocalDate.now(),
+  ): SentenceEntity {
+    val charge = ChargeEntity(
+      chargeUuid = UUID.randomUUID(),
+      offenceCode = "TEST123",
+      statusId = ChargeEntityStatus.ACTIVE,
+      createdBy = "test-user",
+      createdPrison = "TEST",
+      offenceStartDate = offenceStartDate,
+      offenceEndDate = null,
+      chargeOutcome = null,
+      supersedingCharge = null,
+      findingOfDomesticAbuse = null,
+      legacyData = ChargeLegacyData(
+        postedDate = "2024-01-01",
+        nomisOutcomeCode = "1002",
+        outcomeDescription = "Guilty",
+        outcomeDispositionCode = "C",
+        outcomeConvictionFlag = true,
+        offenceDescription = "Test offence",
+      ),
+      appearanceCharges = mutableSetOf(),
+    )
+
+    val sentence = SentenceEntity(
+      sentenceUuid = UUID.randomUUID(),
+      statusId = SentenceEntityStatus.ACTIVE,
+      createdBy = "test-user",
+      createdPrison = "TEST",
+      sentenceServeType = "FORTHWITH",
+      consecutiveTo = null,
+      supersedingSentence = null,
+      charge = charge,
+      convictionDate = LocalDate.now(),
+      legacyData = SentenceLegacyData(
+        postedDate = "2024-01-01T00:00:00",
+        bookingId = null,
+        nomisLineReference = lineNumber,
+      ),
+      fineAmount = null,
+      countNumber = countNumber,
+      sentenceType = null,
+    )
+
+    charge.sentences.add(sentence)
+    return sentence
+  }
+
+  private fun courtCaseWithSentenceOnAppearance(
+    warrantType: String,
+    appearanceDate: LocalDate,
+  ): CourtCaseEntity {
+    val courtCase = CourtCaseEntity(
+      prisonerId = DpsDataCreator.DEFAULT_PRISONER_ID,
+      caseUniqueIdentifier = "CASE-APPEAL-SENTENCE",
+      statusId = CourtCaseEntityStatus.ACTIVE,
+      createdBy = "test-user",
+    )
+    val sentence = createRecallableSentence()
+    val appearance = CourtAppearanceEntity(
+      appearanceUuid = UUID.randomUUID(),
+      appearanceOutcome = null,
+      courtCase = courtCase,
+      courtCode = "MDSTCC",
+      courtCaseReference = "CASE-012",
+      appearanceDate = appearanceDate,
+      statusId = CourtAppearanceEntityStatus.ACTIVE,
+      createdBy = "test-user",
+      createdPrison = "TEST",
+      warrantType = warrantType,
+      nextCourtAppearance = null,
+      overallConvictionDate = null,
+    )
+    appearance.appearanceCharges.add(
+      AppearanceChargeEntity(
+        courtAppearanceEntity = appearance,
+        chargeEntity = sentence.charge,
+        createdBy = "test-user",
+        createdPrison = "TEST",
+      ),
+    )
+    courtCase.appearances = mutableSetOf(appearance)
+    courtCase.latestCourtAppearance = appearance
+    return courtCase
+  }
+
+  private fun schedule20bSentenceType(sentenceTypeUuid: String) = SentenceTypeEntity(
+    sentenceTypeUuid = UUID.fromString(sentenceTypeUuid),
+    description = "Legacy sentence - Schedule 20B",
+    classification = SentenceTypeClassification.LEGACY,
+    nomisCjaCode = "1967",
+    nomisSentenceCalcType = "SCHED20B",
+    displayOrder = 1,
+    status = ReferenceEntityStatus.ACTIVE,
+    minAgeInclusive = null,
+    maxAgeExclusive = null,
+    minDateInclusive = null,
+    maxDateExclusive = null,
+    minOffenceDateInclusive = null,
+    maxOffenceDateExclusive = null,
+    hintText = null,
+    isRecallable = true,
+  )
 
   companion object {
     private val testCourtCase = CourtCaseEntity(

@@ -3,6 +3,7 @@ package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.ChargeOutcome
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.entity.HmctsResultCodeEntity
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.ReferenceEntityStatus
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceTypeClassification
 import java.util.UUID
 
 data class HmctsResultCode(
@@ -11,6 +12,7 @@ data class HmctsResultCode(
   val resultCode: String,
   val outcome: ChargeOutcome,
   val status: ReferenceEntityStatus,
+  val sentenceTypeClassification: SentenceTypeClassification?,
 ) {
   companion object {
     fun from(hmctsResultCodeEntity: HmctsResultCodeEntity): HmctsResultCode = HmctsResultCode(
@@ -19,6 +21,7 @@ data class HmctsResultCode(
       hmctsResultCodeEntity.resultCode,
       ChargeOutcome.from(hmctsResultCodeEntity.chargeOutcome),
       hmctsResultCodeEntity.status,
+      hmctsResultCodeEntity.sentenceTypeClassification,
     )
   }
 }

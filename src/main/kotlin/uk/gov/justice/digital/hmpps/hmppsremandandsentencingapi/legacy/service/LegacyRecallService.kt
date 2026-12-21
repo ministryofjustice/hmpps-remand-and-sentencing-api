@@ -42,6 +42,7 @@ class LegacyRecallService(
         "LR_IPP",
       ),
       SentenceTypeClassification.SOPC to listOf(
+        "LR_SEC236A",
         "LR_SOPC18",
         "LR_SOPC21",
       ),

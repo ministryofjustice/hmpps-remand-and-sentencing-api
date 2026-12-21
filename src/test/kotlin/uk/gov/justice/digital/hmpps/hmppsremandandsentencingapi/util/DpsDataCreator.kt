@@ -12,6 +12,8 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.C
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CreateSentence
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.UploadedDocument
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.appearanceoutcome.CreateAppearanceOutcome
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCase
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCases
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.chargeoutcome.CreateChargeOutcome
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.courtappearanceschedule.UpdateCourtAppearanceSchedule
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.hmctsresultcode.CreateHmctsResultCode
@@ -282,12 +284,14 @@ class DpsDataCreator {
       resultCode: String = "XYZ",
       outcomeUuid: UUID = UUID.fromString("75af661d-df31-4f1f-b8d6-f0c490a0b87d"), // Default to immigration outcome, which won't have a hmcts result code.
       status: ReferenceEntityStatus = ReferenceEntityStatus.ACTIVE,
+      sentenceTypeClassification: SentenceTypeClassification? = SentenceTypeClassification.STANDARD,
     ): CreateHmctsResultCode = CreateHmctsResultCode(
       resultUuid,
       resultName,
       resultCode,
       outcomeUuid,
       status,
+      sentenceTypeClassification,
     )
 
     fun createAppearanceOutcome(
@@ -363,5 +367,14 @@ class DpsDataCreator {
       comments,
       prisonCode,
     )
+
+    fun batchUpsertCourtCase(
+      prisonerId: String = DEFAULT_PRISONER_ID,
+      prisonId: String = "PRISON1",
+      courtCaseUuid: String = UUID.randomUUID().toString(),
+      appearances: List<CreateCourtAppearance> = listOf(dpsCreateNonSentencedCourtAppearance()),
+    ): BatchUpsertCourtCase = BatchUpsertCourtCase(prisonerId, prisonId, courtCaseUuid, appearances, null)
+
+    fun batchUpsertCourtCases(courtCases: List<BatchUpsertCourtCase> = listOf(batchUpsertCourtCase())): BatchUpsertCourtCases = BatchUpsertCourtCases(courtCases)
   }
 }

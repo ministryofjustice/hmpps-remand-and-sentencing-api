@@ -141,6 +141,12 @@
     "outcomeName": "String",
     "outcomeType": "String"
   },
+  "ChargeOutcomeSentenceTypeEntity": {
+    "chargeOutcome": "ChargeOutcomeEntity",
+    "id": "ChargeOutcomeSentenceTypeId",
+    "maxDateExclusive": "LocalDate",
+    "sentenceType": "SentenceTypeEntity"
+  },
   "ChargeSarEntity": {
     "chargeAggravatingFactors": "Set",
     "chargeOutcome": "ChargeOutcomeSarEntity",
@@ -230,6 +236,7 @@
     "createdAt": "ZonedDateTime",
     "createdBy": "String",
     "createdPrison": "String",
+    "extraCaseInformation": "String",
     "id": "int",
     "latestCourtAppearance": "CourtAppearanceEntity",
     "legacyData": "CourtCaseLegacyData",
@@ -248,6 +255,7 @@
     "createdAt": "ZonedDateTime",
     "createdBy": "String",
     "createdPrison": "String",
+    "extraCaseInformation": "String",
     "id": "int",
     "latestCourtAppearanceId": "Integer",
     "legacyData": "CourtCaseLegacyData",
@@ -270,12 +278,23 @@
     "statusId": "String",
     "updatedAt": "ZonedDateTime"
   },
+  "HmctsDataOverrideEntity": {
+    "courtAppearanceUuid": "UUID",
+    "dataType": "HmctsDataType",
+    "field": "String",
+    "hmctsId": "String",
+    "hmctsValue": "String",
+    "hmppsId": "String",
+    "hmppsValue": "String",
+    "id": "int"
+  },
   "HmctsResultCodeEntity": {
     "chargeOutcome": "ChargeOutcomeEntity",
     "id": "int",
     "resultCode": "String",
     "resultName": "String",
     "resultUuid": "UUID",
+    "sentenceTypeClassification": "SentenceTypeClassification",
     "status": "ReferenceEntityStatus"
   },
   "ImmigrationDetentionEntity": {

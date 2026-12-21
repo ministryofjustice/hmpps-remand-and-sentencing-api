@@ -234,7 +234,7 @@ class ThingsToDoTest : IntegrationTestBase() {
       "REMAND_WARRANT",
       DOCUMENT_ID,
     )
-    val PCR = HmctsCourHearingDocument(
+    val PCR_DOCUMENT = HmctsCourHearingDocument(
       "PRISON_COURT_REGISTER",
       DOCUMENT_ID,
     )
@@ -248,10 +248,10 @@ class ThingsToDoTest : IntegrationTestBase() {
       documents = emptyList(),
     )
     val SENTENCING_HEARING = HEARING.copy(
-      documents = listOf(SENTENCING_WARRANT, PCR),
+      documents = listOf(SENTENCING_WARRANT, PCR_DOCUMENT),
     )
     val REMAND_HEARING = HEARING.copy(
-      documents = listOf(REMAND_WARRANT, PCR),
+      documents = listOf(REMAND_WARRANT, PCR_DOCUMENT),
     )
 
     @JvmStatic
@@ -475,6 +475,23 @@ class ThingsToDoTest : IntegrationTestBase() {
         null,
       ),
       Arguments.of(
+        "Existing court case with partial case reference match with sentencing warrant gives no thing to do",
+        listOf(SENTENCING_HEARING),
+        { test: ThingsToDoTest ->
+          test.createCourtCase(
+            DpsDataCreator.dpsCreateCourtCase(
+              prisonerId = PRISONER_ID,
+              appearances = listOf(
+                DpsDataCreator.dpsCreateCourtAppearance(
+                  courtCaseReference = SENTENCING_HEARING.caseReferences[0] + "/1",
+                ),
+              ),
+            ),
+          ).first
+        },
+        null,
+      ),
+      Arguments.of(
         "Existing legacy court case with sentencing warrant gives no thing to do",
         listOf(SENTENCING_HEARING),
         { test: ThingsToDoTest ->
@@ -491,6 +508,21 @@ class ThingsToDoTest : IntegrationTestBase() {
           )
           caseId
         },
+        null,
+      ),
+
+      Arguments.of(
+        "No existing court cases with pcr sentencing and remand warrant document gives no thing to do",
+        listOf(
+          HEARING.copy(
+            documents = listOf(
+              REMAND_WARRANT,
+              PCR_DOCUMENT,
+              SENTENCING_WARRANT,
+            ),
+          ),
+        ),
+        null,
         null,
       ),
     )

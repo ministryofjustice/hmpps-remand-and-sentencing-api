@@ -75,3 +75,4 @@ sonar-project.properties
 
 #Everything else:
 .DS_Store
+/helm_deploy/hmpps-remand-and-sentencing-api/charts/

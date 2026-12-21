@@ -12,6 +12,7 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.DynamicUpdate
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.hmctsresultcode.CreateHmctsResultCode
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.ReferenceEntityStatus
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceTypeClassification
 import java.util.UUID
 
 @Entity
@@ -29,7 +30,8 @@ class HmctsResultCodeEntity(
   var chargeOutcome: ChargeOutcomeEntity,
   @Enumerated(EnumType.STRING)
   var status: ReferenceEntityStatus,
-
+  @Enumerated(EnumType.STRING)
+  var sentenceTypeClassification: SentenceTypeClassification?,
 ) {
   fun updateFrom(existingUuid: UUID, createHmctsResultCode: CreateHmctsResultCode, outcome: ChargeOutcomeEntity) {
     resultUuid = createHmctsResultCode.resultUuid ?: existingUuid
@@ -37,6 +39,7 @@ class HmctsResultCodeEntity(
     resultCode = createHmctsResultCode.resultCode
     chargeOutcome = outcome
     status = createHmctsResultCode.status
+    sentenceTypeClassification = createHmctsResultCode.sentenceTypeClassification
   }
 
   companion object {
@@ -47,6 +50,7 @@ class HmctsResultCodeEntity(
       createHmctsResultCode.resultCode,
       outcome,
       createHmctsResultCode.status,
+      createHmctsResultCode.sentenceTypeClassification,
     )
   }
 }

@@ -91,8 +91,6 @@ class CourtAppearanceSchedulesController(private val courtAppearanceSchedulesSer
   )
   @ResponseStatus(HttpStatus.NO_CONTENT)
   fun updateCourtAppearanceSchedule(@PathVariable appearanceUuid: UUID, @RequestBody updateCourtAppearanceSchedule: UpdateCourtAppearanceSchedule) = courtAppearanceSchedulesService.updateCourtAppearanceSchedule(appearanceUuid, updateCourtAppearanceSchedule)?.let { eventsToEmit ->
-    if (featuresConfig.appearanceSchedulesEvents.enabled) {
-      dpsDomainEventService.emitEvents(eventsToEmit)
-    }
+    dpsDomainEventService.emitEvents(eventsToEmit)
   } ?: throw EntityNotFoundException("No court appearance schedule found at $appearanceUuid")
 }

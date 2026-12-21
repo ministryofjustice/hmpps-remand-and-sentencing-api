@@ -9,7 +9,6 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.Docum
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourtCharge
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourtHearing
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourtResult
-import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsNextCourtHearing
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsResultKeys
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.PrisonSearchDetails
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.AggravatingFactor
@@ -24,6 +23,7 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.S
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.UploadedDocument
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.courtappearanceschedule.DeleteCourtAppearanceStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.hmctsresultcode.HmctsResultCode
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.sentencetypes.SentenceTypeDetails
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.domain.event.EventSource
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.AggravatingFactorStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.PeriodLengthType
@@ -31,12 +31,15 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.Referen
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceTypeClassification
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.externalapi.PrisonSearchService
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsMonetaryValueWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsOffenceDateWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.HmctsSuspendedSentenceOffenceCodeWordingParser
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.wordingparser.OffenceDates
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.Constants
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Period
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.collections.isNotEmpty
 
@@ -63,7 +66,7 @@ class HmctsCourtDataService(
     val resultCodes = hmctsResultCodeService.getAllByStatus(listOf(ReferenceEntityStatus.ACTIVE))
     val aggravatingFactors = aggravatingFactorsService.getAllByStatuses(listOf(AggravatingFactorStatus.ACTIVE))
     val anyConviction = hearing.charges.any { it.convictionDate != null }
-    var charges = hearing.charges.map { mapCharge(it, prisoner, resultCodes, aggravatingFactors, anyConviction) }
+    var charges = hearing.charges.mapNotNull { mapCharge(it, prisoner, resultCodes, aggravatingFactors, anyConviction) }
 
     charges = setFirstSentencedChargeToForthwith(charges)
 
@@ -78,7 +81,7 @@ class HmctsCourtDataService(
       criminalAppealOfficeReference = null,
       appearanceDate = hearing.hearingDate,
       warrantType = mapWarrantType(hearing),
-      nextCourtAppearance = hearing.nextHearing?.let { mapNextCourtAppearance(it, hearing.charges) },
+      nextCourtAppearance = mapNextCourtAppearance(hearing),
       charges = charges,
       overallConvictionDate = overallConvictionDate(charges),
       legacyData = null,
@@ -124,19 +127,36 @@ class HmctsCourtDataService(
       }
   }
 
+  /*
+   * We can populate the overall outcome of a hearing if:
+   * 1. All charges have a RaS outcome.
+   * AND EITHER:
+   * 2. All outcomes of the most important type (See OUTCOME_TYPE_IMPORTANCE_ORDER), are the same.
+   * OR
+   * 3. If there is a sentencing outcome, in which case find the outcome most important by SENTENCING_OUTCOME_IMPORTANCE_ORDER
+   */
   private fun appearanceOutcome(charges: List<Charge>): CourtAppearanceOutcome? {
     val chargeOutcomes = charges.mapNotNull { it.outcome }
+    if (chargeOutcomes.size != charges.size) return null
     val mostImportantOutcomesMapped = chargeOutcomes.groupBy { it.outcomeType }
     val mostImportantOutcomeIds = OUTCOME_TYPE_IMPORTANCE_ORDER.firstNotNullOfOrNull { key ->
       mostImportantOutcomesMapped[key]?.takeIf { it.isNotEmpty() }
     }?.map { it.outcomeUuid }
-    val allChargesHaveOutcomes = chargeOutcomes.size == charges.size
 
-    return if (allChargesHaveOutcomes && mostImportantOutcomeIds?.distinct()?.size == 1) {
+    val overallChargeOutcomeId = if (mostImportantOutcomeIds?.distinct()?.size == 1) {
+      mostImportantOutcomeIds.first()
+    } else if (mostImportantOutcomesMapped.containsKey("SENTENCING")) {
+      SENTENCING_OUTCOME_IMPORTANCE_ORDER.find { outcomeId ->
+        mostImportantOutcomeIds!!.contains(outcomeId)
+      }
+    } else {
+      null
+    }
+
+    return if (overallChargeOutcomeId != null) {
       // All charge outcomes the same and non-null, find matching appearance outcome.
-      val chargeOutcomeId = mostImportantOutcomeIds.first()
       val appearanceOutcomes = appearanceOutcomeService.getAllByStatus(listOf(ReferenceEntityStatus.ACTIVE))
-      appearanceOutcomes.find { it.relatedChargeOutcomeUuid == chargeOutcomeId }
+      appearanceOutcomes.find { it.relatedChargeOutcomeUuid == overallChargeOutcomeId }
     } else {
       null
     }
@@ -163,22 +183,16 @@ class HmctsCourtDataService(
     }
   }
 
-  private fun mapNextCourtAppearance(nextAppearance: HmctsNextCourtHearing, charges: List<HmctsCourtCharge>): NextCourtAppearance {
-    val hearingDate = nextAppearance.hearingDate?.toLocalDate() ?: return blankNextCourtAppearance()
-    val chargeLevelNextAppearanceDates = charges.flatMap { charge ->
-      charge.results.filter { result -> NEXT_COURT_APPEARANCE_RESULT_CODES.contains(result.code) }
-        .mapNotNull {
-          val date = it.findValue(HmctsResultKeys.DATE_OF_HEARING) ?: return@mapNotNull null
-          LocalDate.parse(date, PCR_DATE_FORMAT)
-        }
-    }.toMutableList()
-
-    chargeLevelNextAppearanceDates += charges.flatMap { it.results }
-      .mapNotNull { it.findValue(HmctsResultKeys.NEXT_HEARING_IN_MAGISTRATES_COURT) }
-      .mapNotNull { NEXT_MAGISTRATE_REGEX.find(it)?.groupValues?.get(1) }
-      .map { LocalDate.parse(it, PCR_DATE_FORMAT) }
-
-    if (chargeLevelNextAppearanceDates.any { it != hearingDate }) {
+  private fun mapNextCourtAppearance(hearing: HmctsCourtHearing): NextCourtAppearance? {
+    val nextHearings = hearing.charges.flatMap { it.results.mapNotNull { result -> result.nextHearing } }.distinct()
+    if (nextHearings.isEmpty()) {
+      return null
+    }
+    if (nextHearings.size > 1) {
+      return blankNextCourtAppearance()
+    }
+    val nextAppearance = nextHearings.first()
+    if (nextAppearance.hearingDate == null) {
       return blankNextCourtAppearance()
     }
     return NextCourtAppearance(
@@ -203,41 +217,80 @@ class HmctsCourtDataService(
     resultCodes: List<HmctsResultCode>,
     aggravatingFactors: List<AggravatingFactor>,
     anyConviction: Boolean,
-  ): Charge {
+  ): Charge? {
+    if (charge.results.isEmpty()) return null
     val resultsWithMapping = charge.results.filter { result -> resultCodes.find { result.code == it.resultCode } != null }
     val resultsWithMostImportantMapping = findMostImportantMappingResults(resultCodes, resultsWithMapping)
     val factors = aggravatingFactors.filter { factor -> charge.results.find { it.code == factor.code } != null }
     val findingOfDomesticAbuse = charge.results.any { it.code == FINDING_OF_DOMESTIC_ABUSE_RESULT_CODE }
-    val outcome = if (resultsWithMostImportantMapping?.size == 1) {
+    val sentenceResultCode = if (resultsWithMostImportantMapping?.size == 1) {
       val resultCode = resultsWithMostImportantMapping.first().code
       if (resultCode == "RI" && anyConviction) {
         null
       } else {
-        resultCodes.find { it.resultCode == resultCode }?.outcome
+        resultCodes.find { it.resultCode == resultCode }
       }
     } else {
       null
     }
-    val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, outcome)
-    val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_RESULT_CODES.contains(resultsWithMostImportantMapping?.first()?.code)) {
-      HmctsWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
+    val sentence = mapSentence(charge, prisoner, resultsWithMostImportantMapping, sentenceResultCode)
+    val outcome = sentenceResultCode?.outcome
+    val offenceCode = if (sentence != null && SUSPENDED_SENTENCE_OUTCOME_UUID == outcome?.outcomeUuid) {
+      HmctsSuspendedSentenceOffenceCodeWordingParser(charge.wording).parseSuspendedSentenceOffenceCode() ?: charge.code
     } else {
       charge.code
+    }
+    val value = if (Constants.monetaryValueOffences.contains(offenceCode)) {
+      HmctsMonetaryValueWordingParser(charge.wording).parseMonetaryValue()
+    } else {
+      null
+    }
+    val wordingOffenceDates = HmctsOffenceDateWordingParser(charge.wording).parseOffenceDates()
+    val offenceDates = if (isDiscrepancyWithWordingAndStructuredOffenceDates(charge, wordingOffenceDates)) {
+      null
+    } else {
+      OffenceDates(charge.startDate, charge.endDate)
     }
     return Charge(
       chargeUuid = UUID.randomUUID(),
       offenceCode = offenceCode,
-      offenceStartDate = charge.startDate,
-      offenceEndDate = charge.endDate,
+      offenceStartDate = offenceDates?.startDate,
+      offenceEndDate = offenceDates?.endDate,
       outcome = outcome,
       aggravatingFactors = factors,
       sentence = sentence,
       legacyData = null,
       mergedFromCase = null,
       createdAt = ZonedDateTime.now(),
-      findingOfDomesticAbuse = if (sentence == null) null else findingOfDomesticAbuse,
+      findingOfDomesticAbuse = if (sentence == null || !findingOfDomesticAbuse) null else true,
       hmctsChargeId = charge.chargeId,
+      value = value,
     )
+  }
+
+  private fun isDiscrepancyWithWordingAndStructuredOffenceDates(
+    charge: HmctsCourtCharge,
+    wordingOffenceDates: OffenceDates?,
+  ): Boolean {
+    // Unable to parse offence dates from wording, use structured data.
+    if (wordingOffenceDates == null) {
+      return false
+    }
+
+    // Wording and structured data match
+    if (wordingOffenceDates.startDate == charge.startDate && wordingOffenceDates.endDate == charge.endDate) {
+      return false
+    }
+
+    // Special cases where one data set has the same start date and end date, but only one data present in other.
+    if (charge.startDate == charge.endDate && charge.startDate == wordingOffenceDates.startDate && wordingOffenceDates.endDate == null) {
+      return false
+    }
+    if (wordingOffenceDates.startDate == wordingOffenceDates.endDate && wordingOffenceDates.startDate == charge.startDate && charge.endDate == null) {
+      return false
+    }
+
+    return true
   }
 
   private fun findMostImportantMappingResults(
@@ -254,35 +307,45 @@ class HmctsCourtDataService(
     charge: HmctsCourtCharge,
     prisoner: PrisonSearchDetails,
     resultsWithMapping: List<HmctsCourtResult>?,
-    outcome: ChargeOutcome?,
+    hmctsResultCode: HmctsResultCode?,
   ): Sentence? {
-    if (resultsWithMapping?.size != 1 || outcome == null || charge.convictionDate == null) {
+    val outcome: ChargeOutcome? = hmctsResultCode?.outcome
+
+    if (resultsWithMapping?.size != 1 || outcome == null || outcome.outcomeType != "SENTENCING") {
       return null
     }
 
-    val periods = mutableListOf<PeriodLength?>()
     val result = resultsWithMapping[0]
-    val consecutive = result.findValue(HmctsResultKeys.CONSECUTIVE_TO_OFFENCE) != null ||
-      result.findValue(HmctsResultKeys.CONCURRENT) == "false"
+    val consecutive = result.findValue(HmctsResultKeys.CONSECUTIVE_TO_OFFENCE) != null
 
     if (!result.hasAnySentencingKey()) {
       return null
     }
 
-    val expectedClassification = classificationFromHmctsResultCode(result.code)
-    val convictionDate = charge.convictionDate
-    val age = Period.between(prisoner.dateOfBirth, convictionDate).years
-    val offenceDate = charge.endDate ?: charge.startDate
-    val sentenceTypes = sentenceTypeService.search(
-      age,
-      convictionDate,
-      listOf(ReferenceEntityStatus.ACTIVE),
-      offenceDate,
-      outcome.outcomeUuid,
-    ).filter {
-      val classificationMatches = expectedClassification == null || expectedClassification == it.classification
-      val ora = expectedClassification != SentenceTypeClassification.STANDARD || it.description.contains("ORA") != offenceDate.isBefore(ORA_DATE)
-      return@filter classificationMatches && ora
+    var expectedClassification: SentenceTypeClassification? = null
+    val sentenceTypes = if (charge.convictionDate == null) {
+      emptyList()
+    } else {
+      expectedClassification = hmctsResultCode.sentenceTypeClassification
+      val convictionDate = charge.convictionDate
+      val age = Period.between(prisoner.dateOfBirth, convictionDate).years
+      val offenceDate = charge.endDate ?: charge.startDate
+      sentenceTypeService.search(
+        age,
+        convictionDate,
+        listOf(ReferenceEntityStatus.ACTIVE),
+        offenceDate,
+        outcome.outcomeUuid,
+      ).filter {
+        val classificationMatches = expectedClassification == null || expectedClassification == it.classification
+        val ora =
+          expectedClassification != SentenceTypeClassification.STANDARD ||
+            it.description.contains("ORA") != offenceDate.isBefore(
+              ORA_DATE,
+            )
+        val edsStsMatch: Boolean = if (expectedClassification == SentenceTypeClassification.EXTENDED) doesSentenceTypeMatchEDSorSTS(it, result) else true
+        return@filter classificationMatches && ora && edsStsMatch
+      }
     }
 
     val sentenceType = if (sentenceTypes.size != 1) {
@@ -293,11 +356,15 @@ class HmctsCourtDataService(
 
     log.debug("Found sentence types: ${sentenceTypes.size}, ${sentenceTypes.joinToString(", ") { it.description }}")
 
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.IMPRISONMENT_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
+    val periods = mutableListOf<PeriodLength>()
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.IMPRISONMENT_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
+    if (periods.isEmpty()) {
+      periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.CUSTODIAL_PERIOD, PeriodLengthType.SENTENCE_LENGTH))
+    }
     if (!result.findValue(HmctsResultKeys.LESSER_TERM_IMPOSED).isNullOrEmpty()) {
-      periods.add(periodLengthFromResult(result, HmctsResultKeys.LESSER_TERM_IMPOSED, PeriodLengthType.SENTENCE_LENGTH))
+      periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.LESSER_TERM_IMPOSED, PeriodLengthType.SENTENCE_LENGTH))
     } else {
-      periods.add(
+      periods.addIfNotNull(
         periodLengthFromResult(
           result,
           HmctsResultKeys.ORIGINAL_CUSTODY_TERM,
@@ -305,28 +372,36 @@ class HmctsCourtDataService(
         ),
       )
     }
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.PERIOD_OF_DETENTION_AND_TRAINING, PeriodLengthType.TERM_LENGTH))
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.APPROPRIATE_CUSTODIAL_TERM, PeriodLengthType.CUSTODIAL_TERM))
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.EXTENSION_PERIOD, PeriodLengthType.LICENCE_PERIOD))
-    periods.add(periodLengthFromResult(result, HmctsResultKeys.MINIMUM_TERM, PeriodLengthType.TARIFF_LENGTH))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.PERIOD_OF_DETENTION_AND_TRAINING, PeriodLengthType.TERM_LENGTH))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.APPROPRIATE_CUSTODIAL_TERM, PeriodLengthType.CUSTODIAL_TERM))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.EXTENSION_PERIOD, PeriodLengthType.LICENCE_PERIOD))
+    periods.addIfNotNull(periodLengthFromResult(result, HmctsResultKeys.MINIMUM_TERM, PeriodLengthType.TARIFF_LENGTH))
 
     if (expectedClassification == SentenceTypeClassification.SOPC) {
-      periods.add(sopcYearLicensePeriodLength())
+      periods.addIfNotNull(sopcYearLicensePeriodLength())
     }
 
     return Sentence(
       sentenceUuid = UUID.randomUUID(),
       chargeNumber = "-1",
-      periodLengths = periods.filterNotNull(),
+      periodLengths = periods,
       consecutiveToSentenceUuid = null,
       sentenceServeType = if (consecutive) "CONSECUTIVE" else "CONCURRENT",
       sentenceType = sentenceType,
-      convictionDate = convictionDate,
+      convictionDate = charge.convictionDate,
       fineAmount = null,
       legacyData = null,
       hasRecall = false,
       status = SentenceEntityStatus.ACTIVE,
     )
+  }
+
+  fun doesSentenceTypeMatchEDSorSTS(sentenceType: SentenceTypeDetails, result: HmctsCourtResult): Boolean = if (EDS_RESULT_CODES.contains(result.code)) {
+    EDS_SENTENCE_TYPES.contains(sentenceType.sentenceTypeUuid)
+  } else if (STS_RESULT_CODES.contains(result.code)) {
+    STS_SENTENCE_TYPES.contains(sentenceType.sentenceTypeUuid)
+  } else {
+    true
   }
 
   private fun mapDocumentType(documentType: String): String = if (documentType == "PRISON_COURT_REGISTER") {
@@ -339,15 +414,6 @@ class HmctsCourtDataService(
     "SENTENCING"
   } else {
     "NON_SENTENCING"
-  }
-
-  private fun classificationFromHmctsResultCode(hmctsResultCode: String): SentenceTypeClassification? = when (hmctsResultCode) {
-    "IMP", "YOI", "SSI", "SSIV", "SSID", "SSIDV" -> SentenceTypeClassification.STANDARD
-    "DTO" -> SentenceTypeClassification.DTO
-    "EXTDVSU", "EXTDVS", "EXTIVS" -> SentenceTypeClassification.EXTENDED
-    "SPECCC", "SPECC", "SPECCD" -> SentenceTypeClassification.SOPC
-    "MLI" -> SentenceTypeClassification.INDETERMINATE
-    else -> null
   }
 
   private fun periodLengthFromResult(result: HmctsCourtResult, key: HmctsResultKeys, periodLengthType: PeriodLengthType): PeriodLength? {
@@ -371,16 +437,31 @@ class HmctsCourtDataService(
 
   companion object {
     private const val FINDING_OF_DOMESTIC_ABUSE_RESULT_CODE = "FODA"
-    private val NEXT_COURT_APPEARANCE_RESULT_CODES = listOf("NHMC", "NHCSSS")
-    private val SUSPENDED_SENTENCE_RESULT_CODES = listOf("SSI", "SSIV", "SSID", "SSIDV")
-    val PCR_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-    private val NEXT_MAGISTRATE_REGEX = Regex("""Date of hearing:\s*(\d{2}/\d{2}/\d{4})""")
+    private val EDS_RESULT_CODES = listOf("EXTDVSU", "EXTDVS", "EXTIVS")
+    private val EDS_SENTENCE_TYPES = listOf(
+      UUID.fromString("0da58738-2db6-4fba-8f65-438284019756"),
+      UUID.fromString("18d5af6d-2fa7-4166-a4c9-8381a1e3c7e0"),
+      UUID.fromString("f1ddc9d6-3c2e-419a-b54d-4e05c92a0f55"),
+    )
+    private val STS_RESULT_CODES = listOf("STSDY", "STSI")
+    private val STS_SENTENCE_TYPES = listOf(
+      UUID.fromString("b14be497-e9fe-4b67-913b-91b6c27a57c4"),
+      UUID.fromString("0e822fe7-80dd-4c5d-b477-33b7109058c9"),
+    )
+    private val SUSPENDED_SENTENCE_OUTCOME_UUID = UUID.fromString("8a5c4f7d-8e9c-4c1b-9f8e-2f4a3a6d0b21")
     val ORA_DATE = LocalDate.of(2015, 2, 1)
     private val log = LoggerFactory.getLogger(this::class.java)
     val OUTCOME_TYPE_IMPORTANCE_ORDER = listOf(
       "SENTENCING",
       "REMAND",
       "NON_CUSTODIAL",
+    )
+    val SENTENCING_OUTCOME_IMPORTANCE_ORDER = listOf(
+      UUID.fromString("f17328cf-ceaa-43c2-930a-26cf74480e18"),
+      UUID.fromString("3a1d8f72-7b2e-4f5c-8d4a-6c9e1b7f2d03"),
+      UUID.fromString("8a5c4f7d-8e9c-4c1b-9f8e-2f4a3a6d0b21"),
+      UUID.fromString("cc7efcbd-88a1-4cfd-99aa-8e8eacc8e8cb"),
+      UUID.fromString("0460ad51-04ea-402a-a249-b152b052a385"),
     )
 
     /*
@@ -401,4 +482,8 @@ class HmctsCourtDataService(
       hmctsCourtHearingId = null,
     )
   }
+}
+
+fun <T> MutableList<T>.addIfNotNull(item: T?) {
+  item?.let(::add)
 }

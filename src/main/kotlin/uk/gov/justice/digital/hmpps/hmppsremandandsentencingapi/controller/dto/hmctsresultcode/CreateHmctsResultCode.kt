@@ -3,6 +3,7 @@ package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.ReferenceEntityStatus
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceTypeClassification
 import java.util.UUID
 
 data class CreateHmctsResultCode(
@@ -14,4 +15,5 @@ data class CreateHmctsResultCode(
   @field:NotNull(message = "Outcome UUID must not be blank")
   val outcomeUuid: UUID,
   val status: ReferenceEntityStatus,
+  val sentenceTypeClassification: SentenceTypeClassification?,
 )

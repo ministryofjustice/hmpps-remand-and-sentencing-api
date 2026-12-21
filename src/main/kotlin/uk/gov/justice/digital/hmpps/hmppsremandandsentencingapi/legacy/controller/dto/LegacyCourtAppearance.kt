@@ -2,6 +2,7 @@ package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.controll
 
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.entity.CourtAppearanceEntity
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.ChargeEntityStatus
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.util.CourtAppearanceUtils.Companion.getDateToBeFixed
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.*
@@ -19,6 +20,7 @@ data class LegacyCourtAppearance(
   val appearanceTypeUuid: UUID?,
   val nomisAppearanceTypeCode: String,
   val comments: String?,
+  val dateToBeFixed: Boolean,
 ) {
   companion object {
 
@@ -35,6 +37,7 @@ data class LegacyCourtAppearance(
       appearanceTypeUuid,
       nomisAppearanceTypeCode,
       courtAppearanceEntity.legacyData?.comments,
+      getDateToBeFixed(courtAppearanceEntity),
     )
   }
 }

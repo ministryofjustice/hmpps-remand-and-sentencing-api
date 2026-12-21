@@ -27,18 +27,19 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.C
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.LatestOffenceDate
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.SentencedCharges
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.UpdateCourtCaseStatus
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCases
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.paged.SearchCourtCasesPage
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.recall.RecallableCourtCasesResponse
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.unconfirmedsentencefix.UnconfirmedCourtCases
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.validate.CourtCaseValidationDate
-import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.domain.EventType
-import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.domain.util.EventMetadataCreator
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.PagedCourtCaseOrderBy
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.SentenceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.controller.dto.CourtCaseLegacyData
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.legacy.controller.dto.RefreshCaseReferences
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.CourtCaseData
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.CourtCaseService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.DpsDomainEventService
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.HmctsCourtDataOverrideService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.RecallService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.UploadedDocumentService
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.legacy.CourtCaseReferenceService
@@ -50,10 +51,11 @@ import java.util.UUID
 @Tag(name = "court-case-controller", description = "Court case")
 class CourtCaseController(
   private val courtCaseService: CourtCaseService,
-  private val courtCaseReferenceService: CourtCaseReferenceService,
   private val dpsDomainEventService: DpsDomainEventService,
   private val recallService: RecallService,
   private val uploadedDocumentService: UploadedDocumentService,
+  private val courtCaseReferenceService: CourtCaseReferenceService,
+  private val hmctsCourtDataOverrideService: HmctsCourtDataOverrideService,
 ) {
 
   @PostMapping("/court-case")
@@ -72,18 +74,9 @@ class CourtCaseController(
   @ResponseStatus(HttpStatus.CREATED)
   fun createCourtCase(@RequestBody createCourtCase: CreateCourtCase): CreateCourtCaseResponse {
     val (courtCase, eventsToEmit, documentUpdates) = courtCaseService.createCourtCase(createCourtCase)
-    val updatedCourtCaseReferences = courtCaseReferenceService.updateCourtCaseReferences(courtCase.caseUniqueIdentifier)
-    if (updatedCourtCaseReferences?.hasUpdated == true) {
-      eventsToEmit.add(
-        EventMetadataCreator.courtCaseEventMetadata(
-          updatedCourtCaseReferences.prisonerId,
-          updatedCourtCaseReferences.courtCaseId,
-          EventType.LEGACY_COURT_CASE_REFERENCES_UPDATED,
-        ),
-      )
-    }
     dpsDomainEventService.emitEvents(eventsToEmit)
     uploadedDocumentService.updateDocumentMetadata(documentUpdates)
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(CourtCaseData(courtCase.caseUniqueIdentifier, courtCase.prisonerId))
     return CreateCourtCaseResponse.from(courtCase.caseUniqueIdentifier, createCourtCase)
   }
 
@@ -103,18 +96,9 @@ class CourtCaseController(
   @ResponseStatus(HttpStatus.OK)
   fun putCourtCase(@RequestBody createCourtCase: CreateCourtCase, @PathVariable courtCaseUuid: String): CreateCourtCaseResponse {
     val (courtCase, eventsToEmit, documentUpdates) = courtCaseService.putCourtCase(createCourtCase, courtCaseUuid)
-    val updatedCourtCaseReferences = courtCaseReferenceService.updateCourtCaseReferences(courtCase.caseUniqueIdentifier)
-    if (updatedCourtCaseReferences?.hasUpdated == true) {
-      eventsToEmit.add(
-        EventMetadataCreator.courtCaseEventMetadata(
-          updatedCourtCaseReferences.prisonerId,
-          updatedCourtCaseReferences.courtCaseId,
-          EventType.LEGACY_COURT_CASE_REFERENCES_UPDATED,
-        ),
-      )
-    }
     dpsDomainEventService.emitEvents(eventsToEmit)
     uploadedDocumentService.updateDocumentMetadata(documentUpdates)
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCase(CourtCaseData(courtCase.caseUniqueIdentifier, courtCase.prisonerId))
     return CreateCourtCaseResponse.from(courtCaseUuid, createCourtCase)
   }
 
@@ -170,7 +154,7 @@ class CourtCaseController(
   @PreAuthorize("hasAnyRole('ROLE_REMAND_SENTENCING__RECORD_RECALL_RW')")
   @Operation(
     summary = "Retrieve recallable court cases for a prisoner",
-    description = "This endpoint returns filtered court cases optimised for recall processing workflows. Only includes ACTIVE cases with SENTENCING warrant type that have sentences.",
+    description = "This endpoint returns filtered court cases optimised for recall processing workflows. Only includes ACTIVE cases that have at least one sentence on an active appearance.",
   )
   @ApiResponses(
     value = [
@@ -325,4 +309,41 @@ class CourtCaseController(
     ],
   )
   fun getUnconfirmedSentenceFixCourtCasesByUuids(@RequestParam courtCaseUuids: List<String>): UnconfirmedCourtCases = courtCaseService.getUnconfirmedSentenceFixCourtCasesByUuids(courtCaseUuids)
+
+  @GetMapping("/court-case/{courtCaseUuid}/charge/{chargeUuid}/sentence-varied")
+  @PreAuthorize("hasAnyRole('ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI')")
+  @Operation(
+    summary = "determines whether the charge has a sentence varied outcome on an appeal hearing",
+    description = "This endpoint with will return a boolean to indicate whether the charge has a sentence varied outcome on an appeal hearing",
+  )
+  @ApiResponses(
+    value = [
+      ApiResponse(responseCode = "200", description = "Returns true or false to indicate whether the charge has a sentence varied outcome on an appeal hearing"),
+      ApiResponse(responseCode = "401", description = "Unauthorised, requires a valid Oauth2 token"),
+      ApiResponse(responseCode = "403", description = "Forbidden, requires an appropriate role"),
+      ApiResponse(responseCode = "400", description = "Invalid path parameters"),
+    ],
+  )
+  fun hasSentenceVariedChargeOutcome(@PathVariable courtCaseUuid: String, @PathVariable chargeUuid: String): Boolean = courtCaseService.hasSentenceVariedChargeOutcome(courtCaseUuid, chargeUuid)
+
+  @PutMapping("/court-case/batch")
+  @PreAuthorize("hasAnyRole('ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI')")
+  @Operation(
+    summary = "Upsert court cases",
+    description = "This endpoint will upsert multiple court cases at once. If the court case already exists it will create the appearances that are within the appearances field and keep all the existing court appearances that are already in the court case",
+  )
+  @ApiResponses(
+    value = [
+      ApiResponse(responseCode = "201"),
+      ApiResponse(responseCode = "401", description = "Unauthorised, requires a valid Oauth2 token"),
+      ApiResponse(responseCode = "403", description = "Forbidden, requires an appropriate role"),
+    ],
+  )
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  fun batchCreateCourtCases(@RequestBody batchUpsertCourtCases: BatchUpsertCourtCases) {
+    val courtCaseRecords = courtCaseService.batchUpsertCourtCases(batchUpsertCourtCases)
+    dpsDomainEventService.emitEvents(courtCaseRecords.flatMap { it.eventsToEmit }.toSet())
+    uploadedDocumentService.updateDocumentMetadata(courtCaseRecords.flatMap { it.documentUpdates })
+    hmctsCourtDataOverrideService.checkForOverridenDataFromHmctsNewCourtCases(courtCaseRecords.map { CourtCaseData(it.record.caseUniqueIdentifier, it.record.prisonerId) })
+  }
 }

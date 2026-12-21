@@ -1,6 +1,12 @@
 package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.person
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.assertj.core.api.Assertions
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.config.HmppsRemandAndSentencingApiExceptionHandler
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.DpsDataCreator
 import java.time.format.DateTimeFormatter
@@ -33,6 +39,9 @@ class GetPersonNextCourtAppearanceTests : IntegrationTestBase() {
 
   @Test
   fun `return 404 when there are no next court appearances in the future`() {
+    val exceptionHandlerLogger = LoggerFactory.getLogger(HmppsRemandAndSentencingApiExceptionHandler::class.java) as ch.qos.logback.classic.Logger
+    val logAppender = ListAppender<ILoggingEvent>().apply { start() }
+    exceptionHandlerLogger.addAppender(logAppender)
     val (_, createdCourtCase) = createCourtCase(
       createCourtCase = DpsDataCreator.dpsCreateCourtCase(
         appearances = listOf(
@@ -46,6 +55,12 @@ class GetPersonNextCourtAppearanceTests : IntegrationTestBase() {
       .exchange()
       .expectStatus()
       .isNotFound
+
+    Assertions.assertThat(logAppender.list)
+      .anyMatch { it.level == Level.WARN && it.message.contains("Entity not found exception:") }
+    Assertions.assertThat(logAppender.list)
+      .noneMatch { it.level == Level.ERROR }
+    exceptionHandlerLogger.detachAppender(logAppender)
   }
 
   @Test
