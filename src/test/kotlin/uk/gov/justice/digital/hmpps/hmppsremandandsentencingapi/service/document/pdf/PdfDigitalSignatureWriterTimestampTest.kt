@@ -2,6 +2,7 @@ package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.documen
 
 import io.mockk.every
 import io.mockk.mockk
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.assertj.core.api.Assertions.assertThat
@@ -74,7 +75,7 @@ class PdfDigitalSignatureWriterTimestampTest {
     assertThat(signerInfo.unsignedAttributes).isNull()
   }
 
-  private fun signerInfoOf(pdf: ByteArray) = PDDocument.load(pdf).use { doc ->
+  private fun signerInfoOf(pdf: ByteArray) = Loader.loadPDF(pdf).use { doc ->
     val sig = doc.signatureDictionaries.single()
     val contentInfo = ASN1InputStream(sig.getContents(pdf)).use { ContentInfo.getInstance(it.readObject()) }
     CMSSignedData(CMSProcessableByteArray(sig.getSignedContent(pdf)), contentInfo).signerInfos.signers.first()

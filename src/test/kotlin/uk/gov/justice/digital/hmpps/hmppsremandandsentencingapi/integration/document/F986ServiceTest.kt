@@ -1,6 +1,6 @@
 package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.document
 
-import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
 import org.assertj.core.api.Assertions.assertThat
 import org.bouncycastle.asn1.ASN1InputStream
@@ -76,7 +76,7 @@ class F986ServiceTest : IntegrationTestBase() {
       .returnResult()
       .responseBody
 
-    PDDocument.load(response).use { pdf ->
+    Loader.loadPDF(response).use { pdf ->
       assertThat(pdf.numberOfPages).isGreaterThan(0)
       val text = PDFTextStripper().getText(pdf)
       assertThat(text).contains("RESTRICTED")
@@ -120,7 +120,7 @@ class F986ServiceTest : IntegrationTestBase() {
       .returnResult()
       .responseBody
 
-    PDDocument.load(response).use { doc ->
+    Loader.loadPDF(response).use { doc ->
       val sig = doc.signatureDictionaries.single()
       assertThat(sig.subFilter).isEqualTo("adbe.pkcs7.detached")
 
@@ -155,7 +155,7 @@ class F986ServiceTest : IntegrationTestBase() {
       .returnResult()
       .responseBody
 
-    PDDocument.load(response).use { pdf ->
+    Loader.loadPDF(response).use { pdf ->
       assertThat(pdf.numberOfPages).isGreaterThan(0)
       val text = PDFTextStripper().getText(pdf)
       assertThat(text).contains("RESTRICTED")

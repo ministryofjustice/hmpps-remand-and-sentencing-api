@@ -1,6 +1,6 @@
 package uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.document
 
-import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.text.PDFTextStripper
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -38,7 +38,7 @@ class DocumentGeneratorServiceTest {
 
     val resp = pdfGeneratorService.renderDocument(f986)
 
-    PDDocument.load(resp).use { pdf ->
+    Loader.loadPDF(resp.readBytes()).use { pdf ->
       assertThat(pdf.numberOfPages).isGreaterThan(0)
       val text = PDFTextStripper().getText(pdf)
       assertThat(text).contains("RESTRICTED")
