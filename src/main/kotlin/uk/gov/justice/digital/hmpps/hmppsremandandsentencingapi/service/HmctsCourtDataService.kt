@@ -127,19 +127,36 @@ class HmctsCourtDataService(
       }
   }
 
+  /*
+   * We can populate the overall outcome of a hearing if:
+   * 1. All charges have a RaS outcome.
+   * AND EITHER:
+   * 2. All outcomes of the most important type (See OUTCOME_TYPE_IMPORTANCE_ORDER), are the same.
+   * OR
+   * 3. If there is a sentencing outcome, in which case find the outcome most important by SENTENCING_OUTCOME_IMPORTANCE_ORDER
+   */
   private fun appearanceOutcome(charges: List<Charge>): CourtAppearanceOutcome? {
     val chargeOutcomes = charges.mapNotNull { it.outcome }
+    if (chargeOutcomes.size != charges.size) return null
     val mostImportantOutcomesMapped = chargeOutcomes.groupBy { it.outcomeType }
     val mostImportantOutcomeIds = OUTCOME_TYPE_IMPORTANCE_ORDER.firstNotNullOfOrNull { key ->
       mostImportantOutcomesMapped[key]?.takeIf { it.isNotEmpty() }
     }?.map { it.outcomeUuid }
-    val allChargesHaveOutcomes = chargeOutcomes.size == charges.size
 
-    return if (allChargesHaveOutcomes && mostImportantOutcomeIds?.distinct()?.size == 1) {
+    val overallChargeOutcomeId = if (mostImportantOutcomeIds?.distinct()?.size == 1) {
+      mostImportantOutcomeIds.first()
+    } else if (mostImportantOutcomesMapped.containsKey("SENTENCING")) {
+      SENTENCING_OUTCOME_IMPORTANCE_ORDER.find { outcomeId ->
+        mostImportantOutcomeIds!!.contains(outcomeId)
+      }
+    } else {
+      null
+    }
+
+    return if (overallChargeOutcomeId != null) {
       // All charge outcomes the same and non-null, find matching appearance outcome.
-      val chargeOutcomeId = mostImportantOutcomeIds.first()
       val appearanceOutcomes = appearanceOutcomeService.getAllByStatus(listOf(ReferenceEntityStatus.ACTIVE))
-      appearanceOutcomes.find { it.relatedChargeOutcomeUuid == chargeOutcomeId }
+      appearanceOutcomes.find { it.relatedChargeOutcomeUuid == overallChargeOutcomeId }
     } else {
       null
     }
@@ -265,8 +282,11 @@ class HmctsCourtDataService(
       return false
     }
 
-    // Special case where structured data has the same start date and end date, but only one data present in wording.
+    // Special cases where one data set has the same start date and end date, but only one data present in other.
     if (charge.startDate == charge.endDate && charge.startDate == wordingOffenceDates.startDate && wordingOffenceDates.endDate == null) {
+      return false
+    }
+    if (wordingOffenceDates.startDate == wordingOffenceDates.endDate && wordingOffenceDates.startDate == charge.startDate && charge.endDate == null) {
       return false
     }
 
@@ -435,6 +455,13 @@ class HmctsCourtDataService(
       "SENTENCING",
       "REMAND",
       "NON_CUSTODIAL",
+    )
+    val SENTENCING_OUTCOME_IMPORTANCE_ORDER = listOf(
+      UUID.fromString("f17328cf-ceaa-43c2-930a-26cf74480e18"),
+      UUID.fromString("3a1d8f72-7b2e-4f5c-8d4a-6c9e1b7f2d03"),
+      UUID.fromString("8a5c4f7d-8e9c-4c1b-9f8e-2f4a3a6d0b21"),
+      UUID.fromString("cc7efcbd-88a1-4cfd-99aa-8e8eacc8e8cb"),
+      UUID.fromString("0460ad51-04ea-402a-a249-b152b052a385"),
     )
 
     /*

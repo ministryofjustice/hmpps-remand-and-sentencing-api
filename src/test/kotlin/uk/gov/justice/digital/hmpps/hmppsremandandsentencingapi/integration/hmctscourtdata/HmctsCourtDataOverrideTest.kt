@@ -98,6 +98,8 @@ class HmctsCourtDataOverrideTest : IntegrationTestBase() {
     Assertions.assertThat(sentenceTypeOverride).isNotNull
     val valueOverride = chargeOverrides.find { it.field == "charges.value" }
     Assertions.assertThat(valueOverride).isNull()
+    val chargeNumberOverride = chargeOverrides.find { it.field == "charges.sentence.chargeNumber" }
+    Assertions.assertThat(chargeNumberOverride?.hmctsValue).isNull()
   }
 
   @Test

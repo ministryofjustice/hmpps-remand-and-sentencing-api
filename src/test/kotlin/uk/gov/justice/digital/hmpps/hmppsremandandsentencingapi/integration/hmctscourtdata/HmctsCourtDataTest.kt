@@ -485,6 +485,38 @@ class HmctsCourtDataTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `Test get remand appearance with special case two of offence dates the same`() {
+      val hmctsCourtHearing = HMCTS_REMAND_HEARING.copy(
+        charges = listOf(
+          HMCTS_REMANDED_CHARGE.copy(
+            startDate = LocalDate.of(2026, 6, 15),
+            endDate = null,
+            wording = "Between 15/6/2026 and 15/6/2026 commited Theft from the person of another",
+          ),
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.charges.first().offenceStartDate).isEqualTo(LocalDate.of(2026, 6, 15))
+      Assertions.assertThat(response.charges.first().offenceEndDate).isNull()
+    }
+
+    @Test
     fun `Test remand in custody with a conviction date results in null outcome`() {
       val hmctsCourtHearing = HMCTS_REMAND_HEARING.copy(
         charges = listOf(
@@ -780,6 +812,62 @@ class HmctsCourtDataTest : IntegrationTestBase() {
           mergedFromCase = null,
           createdAt = response.charges.first().createdAt,
           findingOfDomesticAbuse = null,
+        ),
+      )
+    }
+
+    @Test
+    fun `Test get most important sentencing overall outcome selected`() {
+      val hmctsCourtHearing = HMCTS_SENTENCE_HEARING.copy(
+        charges = listOf(
+          HMCTS_SENTENCED_CHARGE,
+          HMCTS_SENTENCED_CHARGE.copy(
+            results = listOf(
+              HMCTS_SENTENCED_RESULT.copy(
+                code = "DTO",
+                keyValuePairs = listOf(
+                  ResultKeyValue(
+                    key = "Period of detention and training",
+                    value = "2 Years 10 Weeks",
+                  ),
+                ),
+              ),
+            ),
+            startDate = LocalDate.of(2016, 8, 15),
+            endDate = null,
+            convictionDate = CONVICTION_2020_ACT_DATE,
+          ),
+        ),
+      )
+      CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+        hmctsCourtHearing,
+        DEFAULT_PRISONER_ID,
+      )
+
+      val response = webTestClient
+        .get()
+        .uri("/hmcts-court-data/${HMCTS_HEARING_ID}/prisoner/$DEFAULT_PRISONER_ID/appearance")
+        .headers {
+          it.authToken(roles = listOf("ROLE_REMAND_AND_SENTENCING__REMAND_AND_SENTENCING_UI"))
+          it.contentType = MediaType.APPLICATION_JSON
+        }
+        .exchange()
+        .expectStatus().isOk
+        .returnResult(CourtAppearance::class.java)
+        .responseBody.blockFirst()!!
+
+      Assertions.assertThat(response.outcome).isEqualTo(
+        CourtAppearanceOutcome(
+          outcomeUuid = UUID.fromString("62412083-9892-48c9-bf01-7864af4a8b3c"),
+          outcomeName = "Imprisonment",
+          nomisCode = "1002",
+          outcomeType = "SENTENCING",
+          displayOrder = 10,
+          relatedChargeOutcomeUuid = UUID.fromString("f17328cf-ceaa-43c2-930a-26cf74480e18"),
+          isSubList = false,
+          dispositionCode = "FINAL",
+          status = ReferenceEntityStatus.ACTIVE,
+          warrantType = "SENTENCING",
         ),
       )
     }

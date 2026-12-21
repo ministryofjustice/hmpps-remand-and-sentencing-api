@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourHearingDocument
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourtCharge
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.dto.HmctsCourtHearing
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.client.typeReference
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.ExistingCaseReferenceAndId
@@ -14,6 +15,7 @@ import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.Inte
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.integration.wiremock.CourtDataIngestionApiExtension
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.service.HmctsHearingIdPair
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.DpsDataCreator
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.util.DpsDataCreator.Factory.dpsCreateCharge
 import java.time.LocalDate
 import java.util.UUID
 
@@ -23,11 +25,24 @@ class HmctsHearingAutopopulateEligibilityTest : IntegrationTestBase() {
   fun `Test multiple hearings are eligible for autopopulate`() {
     val prisonerOne = "ABCD123"
     val caseReferenceOne = "CASE123"
+    val caseReferenceTwo = "CASEXYZ"
     val prisonerOneHearingOne = REMAND_HEARING.copy(hearingId = UUID.randomUUID(), caseReferences = listOf(caseReferenceOne))
     val prisonerOneHearingTwo = SENTENCING_HEARING.copy(hearingId = UUID.randomUUID(), caseReferences = listOf("CASE345", "CASE678"))
     val prisonerTwo = "ABCD456"
     val prisonerTwoHearingOne = REMAND_HEARING.copy(hearingId = UUID.randomUUID())
     val prisonerTwoHearingTwo = SENTENCING_HEARING.copy(hearingId = UUID.randomUUID())
+    val offenceDate: LocalDate = LocalDate.of(2021, 1, 1)
+    val offenceCode = "CODE123"
+    val prisonerTwoHearingThree = REMAND_HEARING.copy(
+      hearingId = UUID.randomUUID(),
+      caseReferences = listOf(caseReferenceTwo),
+      charges = listOf(
+        REMAND_CHARGE.copy(
+          startDate = offenceDate,
+          code = offenceCode,
+        ),
+      ),
+    )
     CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
       prisonerOneHearingOne,
       prisonerOne,
@@ -44,12 +59,32 @@ class HmctsHearingAutopopulateEligibilityTest : IntegrationTestBase() {
       prisonerTwoHearingTwo,
       prisonerTwo,
     )
-    val (courtCaseId, _) = createCourtCase(
+    CourtDataIngestionApiExtension.courtDataIngestionApi.stubCourtHearing(
+      prisonerTwoHearingThree,
+      prisonerTwo,
+    )
+    val (courtCasePrisonerOneId, _) = createCourtCase(
       DpsDataCreator.dpsCreateCourtCase(
         prisonerId = prisonerOne,
         appearances = listOf(
           DpsDataCreator.dpsCreateCourtAppearance(
             courtCaseReference = caseReferenceOne,
+          ),
+        ),
+      ),
+    )
+    val (courtCasePrisonerTwoId, _) = createCourtCase(
+      DpsDataCreator.dpsCreateCourtCase(
+        prisonerId = prisonerTwo,
+        appearances = listOf(
+          DpsDataCreator.dpsCreateCourtAppearance(
+            courtCaseReference = caseReferenceTwo,
+            charges = listOf(
+              dpsCreateCharge(
+                offenceStartDate = offenceDate,
+                offenceCode = offenceCode,
+              ),
+            ),
           ),
         ),
       ),
@@ -64,6 +99,7 @@ class HmctsHearingAutopopulateEligibilityTest : IntegrationTestBase() {
           HmctsHearingIdPair(prisonerOne, prisonerOneHearingTwo.hearingId),
           HmctsHearingIdPair(prisonerTwo, prisonerTwoHearingOne.hearingId),
           HmctsHearingIdPair(prisonerTwo, prisonerTwoHearingTwo.hearingId),
+          HmctsHearingIdPair(prisonerTwo, prisonerTwoHearingThree.hearingId),
         ),
       )
       .headers {
@@ -80,9 +116,10 @@ class HmctsHearingAutopopulateEligibilityTest : IntegrationTestBase() {
         HmctsHearingAutopopulateEligibility(
           prisonerOne,
           prisonerOneHearingOne.hearingId,
-          cases = listOf(ExistingCaseReferenceAndId(caseReferenceOne, courtCaseId)),
+          cases = listOf(ExistingCaseReferenceAndId(caseReferenceOne, courtCasePrisonerOneId)),
           features = listOf(
-            HmctsAutopopulateFeature(type = HmctsAutopopulateFeatureType.NEW_REMAND_APPEARANCE_ON_EXISTING_CASE, enabled = true),
+            HmctsAutopopulateFeature(type = HmctsAutopopulateFeatureType.REMAND_WARRANT, enabled = true),
+            HmctsAutopopulateFeature(type = HmctsAutopopulateFeatureType.EXISTING_CASE_DIFFERENT_CHARGES, enabled = true),
           ),
           hasWarrantAndPcr = true,
           hasBeenCompleted = false,
@@ -108,6 +145,17 @@ class HmctsHearingAutopopulateEligibilityTest : IntegrationTestBase() {
           prisonerTwoHearingTwo.hearingId,
           cases = emptyList(),
           features = listOf(HmctsAutopopulateFeature(type = HmctsAutopopulateFeatureType.SENTENCING_WARRANT, enabled = true)),
+          hasWarrantAndPcr = true,
+          hasBeenCompleted = false,
+        ),
+        HmctsHearingAutopopulateEligibility(
+          prisonerTwo,
+          prisonerTwoHearingThree.hearingId,
+          cases = listOf(ExistingCaseReferenceAndId(caseReferenceTwo, courtCasePrisonerTwoId)),
+          features = listOf(
+            HmctsAutopopulateFeature(type = HmctsAutopopulateFeatureType.REMAND_WARRANT, enabled = true),
+            HmctsAutopopulateFeature(type = HmctsAutopopulateFeatureType.EXISTING_CASE_MATCHING_CHARGES, enabled = true),
+          ),
           hasWarrantAndPcr = true,
           hasBeenCompleted = false,
         ),
@@ -144,6 +192,20 @@ class HmctsHearingAutopopulateEligibilityTest : IntegrationTestBase() {
     )
     val REMAND_HEARING = HEARING.copy(
       documents = listOf(REMAND_WARRANT, PCR),
+    )
+    val REMAND_CHARGE = HmctsCourtCharge(
+      chargeId = UUID.randomUUID(),
+      listingNumber = null,
+      offenceLegislation = null,
+      code = "null",
+      pleaDate = null,
+      pleaValue = null,
+      startDate = LocalDate.now(),
+      endDate = null,
+      title = "Title",
+      wording = "Wording",
+      convictionDate = null,
+      results = emptyList(),
     )
   }
 }

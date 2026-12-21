@@ -21,6 +21,7 @@ import org.hibernate.annotations.Formula
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.CreateCourtCase
+import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.controller.dto.batch.BatchUpsertCourtCase
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.ChargeEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.CourtAppearanceEntityStatus
 import uk.gov.justice.digital.hmpps.hmppsremandandsentencingapi.jpa.enum.CourtCaseEntityStatus
@@ -212,6 +213,8 @@ class CourtCaseEntity(
   companion object {
 
     fun from(courtCase: CreateCourtCase, createdBy: String, caseUniqueIdentifier: String = UUID.randomUUID().toString()): CourtCaseEntity = CourtCaseEntity(prisonerId = courtCase.prisonerId, caseUniqueIdentifier = caseUniqueIdentifier, createdBy = createdBy, createdPrison = courtCase.prisonId, statusId = CourtCaseEntityStatus.ACTIVE, legacyData = courtCase.legacyData)
+
+    fun from(batchUpsertCourtCase: BatchUpsertCourtCase, createdBy: String): CourtCaseEntity = CourtCaseEntity(prisonerId = batchUpsertCourtCase.prisonerId, caseUniqueIdentifier = batchUpsertCourtCase.courtCaseUuid, createdBy = createdBy, createdPrison = batchUpsertCourtCase.prisonId, statusId = CourtCaseEntityStatus.ACTIVE, legacyData = batchUpsertCourtCase.legacyData)
 
     fun from(courtCase: LegacyCreateCourtCase, createdByUsername: String): CourtCaseEntity = CourtCaseEntity(prisonerId = courtCase.prisonerId, caseUniqueIdentifier = UUID.randomUUID().toString(), createdBy = createdByUsername, statusId = if (courtCase.active) CourtCaseEntityStatus.ACTIVE else CourtCaseEntityStatus.INACTIVE, legacyData = if (courtCase.bookingId != null) CourtCaseLegacyData.from(courtCase.bookingId) else courtCase.legacyData)
 
