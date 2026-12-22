@@ -84,7 +84,7 @@ class DataCreator {
       outcomeDescription: String? = "Outcome Description",
       outcomeDispositionCode: String? = "INTERIM",
       outcomeConvictionFlag: Boolean? = false,
-      offenceDescription: String = "Offence Description",
+      offenceDescription: String? = "Offence Description",
     ): ChargeLegacyData = ChargeLegacyData(
       postedDate,
       nomisOutcomeCode,
