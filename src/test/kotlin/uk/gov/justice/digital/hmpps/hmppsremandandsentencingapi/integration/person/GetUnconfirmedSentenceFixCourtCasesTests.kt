@@ -11,6 +11,15 @@ class GetUnconfirmedSentenceFixCourtCasesTests : IntegrationTestBase() {
 
   @Test
   fun `return unconfirmed sentence fix court cases`() {
+    assertUnconfirmedSentenceFixCourtCases(offenceDescription = "Offence Description")
+  }
+
+  @Test
+  fun `return unconfirmed sentence fix court cases when charge has no legacy offence description`() {
+    assertUnconfirmedSentenceFixCourtCases(offenceDescription = null)
+  }
+
+  private fun assertUnconfirmedSentenceFixCourtCases(offenceDescription: String?) {
     val firstSentenceId = DataCreator.migrationSentenceId(1, 1)
     val firstPeriodLengthId = DataCreator.nomisPeriodLengthId(firstSentenceId.offenderBookingId, firstSentenceId.sequence, 1)
     val firstSentence = DataCreator.migrationCreateSentence(
@@ -30,7 +39,7 @@ class GetUnconfirmedSentenceFixCourtCasesTests : IntegrationTestBase() {
         DataCreator.migrationCreatePeriodLength(periodLengthId = consecutiveToPeriodLengthId),
       ),
     )
-    val firstCharge = DataCreator.migrationCreateCharge(chargeNOMISId = 11, sentence = firstSentence)
+    val firstCharge = DataCreator.migrationCreateCharge(chargeNOMISId = 11, offenceCode = "OFF11", legacyData = DataCreator.chargeLegacyData(offenceDescription = offenceDescription), sentence = firstSentence)
     val secondCharge = DataCreator.migrationCreateCharge(chargeNOMISId = 33, sentence = firstSentence)
     val consecutiveToCharge = DataCreator.migrationCreateCharge(chargeNOMISId = 22, sentence = consecutiveToSentence)
     val appearance = DataCreator.migrationCreateCourtAppearance(charges = listOf(consecutiveToCharge, firstCharge, secondCharge))
